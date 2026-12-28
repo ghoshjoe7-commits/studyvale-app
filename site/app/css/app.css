@@ -142,9 +142,9 @@ nav{view-transition-name:tabs}::view-transition{pointer-events:none}::view-trans
  .mini{bottom:24px}#toast{bottom:32px}.ask{bottom:16px}
  .narrow{max-width:520px;margin:0 auto;width:100%}
  .fx{min-height:calc(100dvh - 60px)}.fxart{left:92px;right:0;transform:none;width:auto;position:fixed;height:62vh}.fx .ctl{width:460px;align-self:center}
- .banner{left:92px;transform:none;width:calc(100vw - 92px);position:absolute}
+ .banner{left:calc(50% - 50vw + 92px);transform:none;width:calc(100vw - 92px);position:absolute}html{overflow-x:clip}
  [data-style=nightfall] .fxart,[data-style=bloom] .fxart{width:560px;left:calc(50% + 46px);right:auto;transform:translateX(-50%);height:min(608px,72vh);-webkit-mask:radial-gradient(closest-side,#000 55%,transparent);mask:radial-gradient(closest-side,#000 55%,transparent)}
- [data-style=nightfall] .banner,[data-style=bloom] .banner{left:auto;right:0;width:520px;-webkit-mask:radial-gradient(farthest-side at 75% 30%,#000 40%,transparent);mask:radial-gradient(farthest-side at 75% 30%,#000 40%,transparent)}
+ [data-style=nightfall] .banner,[data-style=bloom] .banner{left:auto;right:calc(50% - 50vw);width:520px;-webkit-mask:radial-gradient(farthest-side at 75% 30%,#000 40%,transparent);mask:radial-gradient(farthest-side at 75% 30%,#000 40%,transparent)}
  .shade{align-items:center}.sheet{border-radius:var(--r)}
 }
 @media(max-width:359px){#app{padding-inline:14px}.bal{grid-template-columns:110px 1fr}.duo>button{padding:10px 8px;gap:8px}}
