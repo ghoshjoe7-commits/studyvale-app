@@ -1,5 +1,5 @@
 // Website version only: lets StudyVale open without internet and show notifications.
-const CACHE = 'studyvale-3';
+const CACHE = 'studyvale-4';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

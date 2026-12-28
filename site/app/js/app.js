@@ -1,5 +1,5 @@
 // StudyVale: puts it all together. Buttons carry data-a="action:value" and land in ACT.
-const ui = { route: 'home', day: today(), period: 'week', off: 0, sub: '', many: 40, ob: null };
+const ui = { route: 'home', day: today(), period: 'week', off: 0, sub: '', gid: '', pal: '', ftab: 'people', many: 40, ob: null };
 const newOb = () => ({ step: 0, name: '', stage: 'alevel', subs: [], goal: 60, week: 0, own: false, rest: [] }); ui.ob = newOb();
 const $app = document.getElementById('app'), $nav = document.getElementById('nav');
 
@@ -11,26 +11,33 @@ let drawn = '';
 function render() {
   theme();
   if (!Store.ready) return;
-  const first = !Store.docs.settings, r = PAGES[ui.route] ? ui.route : 'home', id = first ? 'ob' + ui.ob.step : r, moved = id !== drawn;
+  const first = !Store.docs.settings, r = PAGES[ui.route] ? ui.route : 'home', id = first ? 'ob' + ui.ob.step : r + (r === 'talk' ? ui.pal : r === 'group' ? ui.gid : ''), moved = id !== drawn; document.body.dataset.page = first ? 'ob' : r;
+  if (r === 'talk' && !first && !moved && document.getElementById('msgs')) return Talk.paint();
   // keep artwork that has not changed, and whatever is being typed
   const old = {}; for (const e of $app.querySelectorAll('[data-art]')) old[[e.dataset.art, e.dataset.style, e.dataset.dark, e.clientWidth, e.clientHeight]] = e.firstElementChild;
   const f = document.activeElement, keep = f && f.id && $app.contains(f) && !moved ? [f.id, f.value, f.selectionStart, f.selectionEnd] : null, draft = !moved && document.getElementById('askbox') ? document.getElementById('askbox').value : '';
   $app.innerHTML = first ? onboarding() : PAGES[r]();
-  if (moved) { const s = $app.querySelector('.screen,.fx'); if (s && !ui.sliding) s.classList.add('enter'); scrollTo(0, 0); } drawn = id;
+  if (moved) { const s = $app.querySelector('.screen,.fx,.talk'); if (s && !ui.sliding) s.classList.add('enter'); scrollTo(0, 0); } drawn = id;
   const fresh = []; for (const e of $app.querySelectorAll('[data-art]')) { const k = old[[e.dataset.art, e.dataset.style, e.dataset.dark, e.clientWidth, e.clientHeight]]; k ? e.append(k) : fresh.push(e); }
   for (const e of fresh) paintArt({ querySelectorAll: () => [e] });
   if (draft) document.getElementById('askbox').value = draft;
   if (keep) { const e = document.getElementById(keep[0]); if (e) { e.value = keep[1]; e.focus({ preventScroll: true }); try { e.setSelectionRange(keep[2], keep[3]); } catch (x) {} } }
-  const tab = PARENT[r] || r, t = T();
-  $nav.innerHTML = first ? '' : `${t.live && r !== 'focus' ? `<button class="mini" data-a="go:focus">${ic(t.run ? 'timer' : 'pause', 18)}<span id="mini"></span></button>` : ''}<nav aria-label="Main">${TABS.map(([k, n, i]) => `<button data-a="go:${k}" ${tab === k ? 'aria-current="page"' : ''}><span>${ic(i, 22)}</span>${n}</button>`).join('')}</nav>`;
-  tick(); if (moved && r === 'home' && !first) fillHome();
+  drawNav(); readAt = -1;
+  if (r === 'home' && !first && !ui.greeted) setTimeout(() => { ui.greeted = 1; }, 1500);
+  tick(); if (r === 'talk' && !first) { Talk.paint(); Talk.load(ui.pal); if (window.SVNative && SVNative.push) SVNative.push.clear(); } if (moved && r === 'home' && !first) fillHome();
+}
+// The tab bar, with a badge on Profile when a friend is waiting for you.
+function drawNav() {
+  const r = ui.route, first = !Store.docs.settings, t = T(), so = S().social && on('friends') && Cloud.social, wait = so ? so.friends.reduce((n, f) => n + (f.unread || 0), 0) + so.asks.length + myGroups().filter(g => !g.joined).length : 0; let tab = r; while (PARENT[tab]) tab = PARENT[tab];
+  $nav.innerHTML = first ? '' : `${t.live && r !== 'focus' ? `<button class="mini" data-a="go:focus">${ic(t.run ? 'timer' : 'pause', 18)}<span id="mini"></span></button>` : ''}<nav aria-label="Main">${TABS.map(([k, n, i]) => `<button data-a="go:${k}" ${tab === k ? 'aria-current="page"' : ''}><span>${ic(i, 22)}${k === 'profile' && wait ? `<i class="count">${wait > 9 ? '9+' : wait}</i>` : ''}</span>${n}</button>`).join('')}</nav>`;
+  const m = document.getElementById('mini'); if (m) tick();
 }
 const ORDER = { home: 0, focus: 1, stats: 2, profile: 3 };
 // Pages slide in the direction you are going. The tab bar stays still.
 function go(r) {
   closeSheet(); if (r === ui.route) return render();
-  const a = ui.route, deep = x => PARENT[x] ? 1 : 0, dir = deep(r) !== deep(a) ? (deep(r) > deep(a) ? 'in' : 'out') : (ORDER[r] || 0) > (ORDER[a] || 0) ? 'in' : 'out', swap = () => { ui.route = r; render(); };
-  Native.buzz('tick'); if (r === 'friends' && S().social) Cloud.meet();
+  const a = ui.route, deep = x => { let n = 0; while (PARENT[x]) { x = PARENT[x]; n++; } return n; }, dir = deep(r) !== deep(a) ? (deep(r) > deep(a) ? 'in' : 'out') : (ORDER[r] || 0) > (ORDER[a] || 0) ? 'in' : 'out', swap = () => { ui.route = r; render(); };
+  Native.buzz('tick'); if (['friends', 'group'].includes(r) && S().social) Cloud.meet();
   if (!document.startViewTransition || calm() || document.hidden) return swap();
   document.documentElement.dataset.go = deep(r) || deep(a) ? dir : 'fade'; 
   const v = document.startViewTransition(swap), end = () => { if (ui.sliding === v) ui.sliding = null; }; ui.sliding = v; v.ready.catch(() => {}); v.finished.then(end, end);
@@ -67,7 +74,7 @@ const ACT = {
   tick: id => { const k = ui.route === 'planner' ? ui.day : today(), p = plansOn(k).find(x => x.id === id); if (!p) return; if (p.done) return toast('Already done. Edit it in Statistics'); if (k > today()) return toast('You can tick this off on the day'); const s = newId('session'), d = day(k); if (k === today()) d.setTime(Date.now()); else if (p.time) d.setHours(...p.time.split(':')); Store.put(s, { k: 'session', sub: p.sub, topic: p.topic || '', start: d.getTime(), mins: p.mins - p.got, day: k, how: 'manual', plan: id }); newBadges(); toast(`Logged ${hm(p.mins - p.got)} of ${sub(p.sub).name}`, () => Store.del(s)); },
   manual: addManual, session: editSession, delsession: id => { const s = Store.docs[id]; closeSheet(); Store.del(id); toast('Session deleted', () => Store.put(id, s)); },
   // stats
-  period: p => { ui.period = p; ui.off = 0; render(); }, off: v => { ui.off = Math.min(0, ui.off + +v); render(); }, many: () => { ui.many += 60; render(); }, gradesfor: id => { ui.sub = id; go('grades'); }, grade: (id, s) => editGrade(id, s),
+  period: p => { ui.period = p; ui.off = 0; render(); }, chart: k => setS({ chart: k }), off: v => { ui.off = Math.min(0, ui.off + +v); render(); }, many: () => { ui.many += 60; render(); }, gradesfor: id => { ui.sub = id; go('grades'); }, grade: (id, s) => editGrade(id, s),
   // planner
   plan: id => editPlan(id, ui.route === 'planner' ? ui.day : today()), day: k => { ui.day = k; render(); }, week: v => { ui.day = add(ui.day, +v); render(); }, exam: id => editExam(id),
   delplan: id => { const p = Store.docs[id]; closeSheet(); Store.del(id); toast('Removed from planner', () => Store.put(id, p)); }, skipplan: id => { const p = Store.docs[id]; closeSheet(); Store.patch(id, { skip: [...(p.skip || []), ui.day] }); toast('Removed for this day', () => Store.put(id, p)); },
@@ -78,15 +85,22 @@ const ACT = {
   addfriend: addFriend, copycode: () => copyText(`Study with me on StudyVale. My friend code: ${myCode()}`, 'Code copied. Send it to a friend'), challenge: setChallenge, cheer: id => { const f = Store.docs[id]; copyText(`Nice work on ${hm(f.mins)} this week, ${f.name}. Keep going!`, `Message for ${f.name} copied. Paste it to them`); }, friend: id => { const f = Store.docs[id]; openSheet(f.name, `<div class="tri"><div><span class="stat">${hm(f.mins)}</span><span class="sm mut">that week</span></div><div><span class="stat">${f.streak}</span><span class="sm mut">day streak</span></div><div><span class="stat">${f.level}</span><span class="sm mut">level</span></div></div><p class="sm mut">From the code sent on ${nice(f.date)}.</p>`, null, '', `<button type="button" class="btn bad" data-a="del:${id}">Remove friend</button>`); },
   // profile
   style: k => setS({ style: k }), mode: m => setS({ mode: m }), accent: i => setS({ accent: +i }), stage: k => setS({ stage: k }), goal: v => setS({ weekMins: 0, goal: Math.min(1440, Math.max(5, Math.round((S().goal + +v) / 5) * 5)) }),
-  alert: (k, v) => setS({ alerts: { ...prefs(), [k]: k === 'daily' ? v || '' : +v } }), noalerts: () => { setS({ alerts: { ...prefs(), on: false } }); closeSheet(); }, testalert: () => { const a = { id: 5, kind: 'daily', at: Date.now() + 5000, title: 'Notifications are working', body: 'This is what a StudyVale alert looks like.', route: 'home' }; if (Native.phone) { SVNative.now(a); toast('Coming in 5 seconds. Lock your phone to see it'); } else { banner(a.title, a.body, 'bell'); chime(1); Native.webNotify(a); } }, exact: () => SVNative.exact(), note: r => { document.getElementById('banner').innerHTML = ''; if (r) go(r); }, rest: i => { const r = S().rest, n = r.includes(+i) ? r.filter(x => x !== +i) : [...r, +i]; if (n.length > 6) return toast('Keep at least one study day'); setS({ rest: n }); },
+  alert: (k, v) => setS({ alerts: { ...prefs(), [k]: k === 'daily' ? v || '' : +v } }), noalerts: () => { setS({ alerts: { ...prefs(), on: false } }); closeSheet(); }, testalert: () => { const a = { id: 5, kind: 'daily', at: Date.now() + 5000, title: 'Notifications are working', body: 'This is what a StudyVale alert looks like.', route: 'home' }; if (Native.phone) { SVNative.now(a); toast('Coming in 5 seconds. Lock your phone to see it'); } else { banner(a.title, a.body, 'bell'); chime(1); Native.webNotify(a); } }, exact: () => SVNative.exact(), note: (r, w) => { document.getElementById('banner').innerHTML = ''; if (r) openFrom(typeof w === 'string' ? r + ':' + w : r); }, rest: i => { const r = S().rest, n = r.includes(+i) ? r.filter(x => x !== +i) : [...r, +i]; if (n.length > 6) return toast('Keep at least one study day'); setS({ rest: n }); },
   subject: id => editSubject(id), delsubject: id => { closeSheet(); Store.patch(id, { gone: true }); toast('Subject removed. Its study time is kept', () => Store.patch(id, { gone: false })); }, del: id => { const d = Store.docs[id]; closeSheet(); Store.del(id); toast('Deleted', () => Store.put(id, d)); },
   export: exportData, import: importData, demo: () => { Store.putAll(exampleData()); toast('Example data added'); }, cleardemo: () => { Store.del(...demoIds()); setS({ seen: [] }); newBadges(); toast('Example data removed'); }, reset: () => confirmSheet('Delete everything?', 'This removes every subject, session, plan and setting from your account. It cannot be undone. Back up first if you might want it back.', 'Delete everything', () => { Store.del(...Object.keys(Store.docs)); ui.ob = newOb(); ui.route = 'home'; }),
   // live friends and account
   social: () => { const n = document.getElementById('sname').value.trim(); if (!n) return toast('Type the name friends will see'); setS({ social: true, name: n }); Cloud.meet(); setTimeout(useInvite, 900); }, socialoff: () => confirmSheet('Turn friends off?', 'You will stop sharing your hours. Your friends stay on your list if you turn it back on.', 'Turn off', () => { setS({ social: false }); Cloud.hide(); }), meet: () => { Cloud.socialError = false; Cloud.meet(); },
   askfriend: askFriend, sharecode: async () => { const t = `Study with me on StudyVale. My friend code is ${Cloud.social.code.slice(0, 4)} ${Cloud.social.code.slice(4)}${CONFIG.website ? '. Get the app: ' + CONFIG.website + '?code=' + Cloud.social.code : ''}`; if (!await Native.share(t)) copyText(t, 'Code copied. Send it to a friend'); }, newcode: () => confirmSheet('Get a new code?', 'Your old code stops working. Friends you already have are not affected.', 'Get a new code', async () => { try { await Cloud.call('sv_new_code'); await Cloud.meet(); toast('You have a new code'); } catch (e) { return fail(authError(e)); } }),
-  answer: async (id, y) => { try { await Cloud.call('sv_answer', { p_user: id, p_yes: y === '1' }); await Cloud.meet(); if (y === '1') toast('You are now friends'); } catch (e) { toast(authError(e)); } }, pal: openPal, join: () => { go('focus'); if (!T().live) startTimer(); },
-  sendcheer: async (id, k) => { closeSheet(); try { const r = await Cloud.call('sv_cheer', { p_user: id, p_kind: +k }); toast(r === 'sent' ? 'Cheer sent' : r === 'slow' ? 'That is plenty of cheers for now. Try again later' : 'You are not friends any more'); Native.buzz('light'); } catch (e) { toast(authError(e)); } },
-  unfriend: id => confirmSheet('Remove this friend?', 'You will stop seeing each other\'s hours.', 'Remove', async () => { try { await Cloud.call('sv_remove', { p_user: id, p_block: false }); await Cloud.meet(); } catch (e) { return fail(authError(e)); } }), block: id => confirmSheet('Block this person?', 'They are removed from your friends and cannot send you requests again.', 'Block', async () => { try { await Cloud.call('sv_remove', { p_user: id, p_block: true }); await Cloud.meet(); toast('Blocked'); } catch (e) { return fail(authError(e)); } }),
+  answer: async (id, y) => { try { await Cloud.call('sv_answer', { p_user: id, p_yes: y === '1' }); if (y === '1') Cloud.push(); await Cloud.meet(); if (y === '1') toast('You are now friends'); } catch (e) { toast(authError(e)); } }, pal: openPal, join: () => { go('focus'); if (!T().live) startTimer(); },
+  sendcheer: async (id, k) => { closeSheet(); try { const r = await Cloud.call('sv_cheer', { p_user: id, p_kind: +k }); if (r === 'sent') Cloud.push(); toast(r === 'sent' ? 'Cheer sent' : r === 'slow' ? 'That is plenty of cheers for now. Try again later' : 'You are not friends any more'); Native.buzz('light'); } catch (e) { toast(authError(e)); } },
+  unfriend: id => confirmSheet('Remove this friend?', 'You will stop seeing each other\'s hours.', 'Remove', async () => { try { await Cloud.call('sv_remove', { p_user: id, p_block: false }); await Cloud.meet(); if (ui.route === 'talk') go('friends'); } catch (e) { return fail(authError(e)); } }), block: id => confirmSheet('Block this person?', 'They are removed from your friends, cannot message you or send requests, and you will not share a group any more.', 'Block', async () => { try { await Cloud.call('sv_remove', { p_user: id, p_block: true }); delete Talk.box[id]; await Cloud.meet(); if (['talk', 'group'].includes(ui.route)) go('friends'); toast('Blocked'); } catch (e) { return fail(authError(e)); } }),
+  ftab: k => { ui.ftab = k; render(); }, talk: id => { ui.pal = id; go('talk'); }, quick: (_, el) => Talk.send(el.dataset.t), asktime: askTime, jump: () => { const l = document.getElementById('msgs'); l.scrollTo({ top: l.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }); }, resend: ref => { const m = Talk.at(ui.pal).msgs.find(x => x.ref === ref); if (m) Talk.send(m.text, m); }, report: reportPal,
+  msgalerts: async () => { setS({ alerts: { ...prefs(), friends: true } }); await Alerts.turnOn(); },
+  group: id => { ui.gid = id; go('group'); }, newgroup: newGroup, editgroup: editGroup, addto: addToGroup, member: openMember, sethours: n => { const e = document.getElementById('f-n'); e.value = n; e.dispatchEvent(new Event('input', { bubbles: true })); },
+  pickpal: (id, el) => { const box = el.closest('#who'), f = el.closest('form'), l = f.elements.who.value ? f.elements.who.value.split(',') : [], had = l.includes(id); if (!had && l.length >= +box.dataset.max) return fail(`A group can have ${GROUP_MAX} people.`); const n = had ? l.filter(x => x !== id) : [...l, id]; f.elements.who.value = n.join(','); el.setAttribute('aria-pressed', !had); const t = el.querySelector('.tick'); t.classList.toggle('on', !had); t.firstChild.innerHTML = had ? '' : ic('check', 14); fail(''); Native.buzz('tick'); const c = document.getElementById('count'); if (c) c.textContent = `${n.length + 1} of ${GROUP_MAX}`; },
+  ganswer: async (id, y) => { try { await Cloud.call('sv_group_answer', { p_group: id, p_yes: y === '1' }); if (y === '1') { Cloud.push(); Native.buzz('good'); } await Cloud.meet(); if (y === '1') { ui.gid = id; go('group'); toast('You joined the group'); } } catch (e) { toast(authError(e)); } },
+  leavegroup: id => confirmSheet('Leave this group?', 'Your hours stop counting towards its challenge. Someone in it can invite you back.', 'Leave', async () => { try { await Cloud.call('sv_group_answer', { p_group: id, p_yes: false }); await Cloud.meet(); closeSheet(); go('friends'); return false; } catch (e) { return fail(authError(e)); } }),
+  kick: id => { const g = ui.gid; confirmSheet('Remove them from the group?', 'Their hours stop counting towards the challenge.', 'Remove', async () => { try { await Cloud.call('sv_group_kick', { p_group: g, p_user: id }); await Cloud.meet(); } catch (e) { return fail(authError(e)); } }); },
   addemail: () => emailSheet(false), signin: () => { if (Cloud.state !== 'on') return toast('Connect to the internet first'); emailSheet(true); }, signout: () => confirmSheet('Sign out?', 'Everything is saved to your account. This phone will be cleared until you sign in again.', 'Sign out', async () => { try { await Cloud.leave(false); } catch (e) { return fail(authError(e)); } }), delaccount: () => confirmSheet('Delete your account?', 'This removes your subjects, sessions, timetable, grades and friends from our servers and this phone. It cannot be undone.', 'Delete my account', async () => { try { await Cloud.leave(true); toast('Your account is deleted'); } catch (e) { return fail(authError(e)); } }),
   // forms
   choose: (_, el) => { const f = el.closest('form'), n = el.dataset.n; f.elements[n].value = el.dataset.t; for (const b of f.querySelectorAll(`[data-n="${n}"]`)) b.setAttribute('aria-pressed', b === el); if (n === 'per') goalSum(); if (n === 'kind') { const free = el.dataset.t === 'free'; f.querySelector('[data-if]').hidden = free; f.querySelector('[data-label]').textContent = free ? 'What is it?' : 'Topic'; } const tp = document.getElementById('topics'); if (n === 'sub' && tp) tp.innerHTML = topicPills(el.dataset.t); },
@@ -99,16 +113,17 @@ const ACT = {
 addEventListener('click', e => {
   if (e.target.id === 'sheet') return closeSheet();
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; e.preventDefault();
-  const [a, v, w] = el.dataset.a.split(':'); if (ACT[a]) ACT[a](v || undefined, ['grade', 'alert', 'answer', 'sendcheer'].includes(a) ? w : el);
+  const [a, v, w] = el.dataset.a.split(':'); if (ACT[a]) ACT[a](v || undefined, ['grade', 'alert', 'answer', 'sendcheer', 'ganswer'].includes(a) || a === 'note' && w ? w : el);
 });
 addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
+  if (f.dataset.f === 'say') { const e = document.getElementById('say'), q = e.value; if (!q.trim()) return; e.value = ''; grow(e); return Talk.send(q); }
   if (f.dataset.f === 'ask') { const q = d.q; f.reset(); return askCoach(q); }
   if (f.dataset.f === 'obadd') { const n = (d.q || '').trim(); if (n && !ui.ob.subs.some(x => x.toLowerCase() === n.toLowerCase())) ui.ob.subs.push(n); f.reset(); ui.ob.err = ''; render(); return; }
   if (f.dataset.f === 'sheet') { const s = sheetSave; if (!s) return closeSheet(); const r = await s(d); if (r !== false && sheetSave === s) closeSheet(); }
 });
 addEventListener('change', e => { const c = e.target.dataset.c; const on_ = e.target.checked; if (['plain', 'sound', 'showSubject'].includes(c)) { setS({ [c]: on_ }); if (c === 'showSubject') shared(); } if (c === 'alerts') { if (on_) Alerts.turnOn().then(ok => ok || render()); else setS({ alerts: { ...prefs(), on: false } }); } if (/^alert-/.test(c || '')) setS({ alerts: { ...prefs(), [c.slice(6)]: c === 'alert-daily' ? e.target.value : on_ } }); if (c === 'feature') { const k = e.target.value; setS({ off: e.target.checked ? S().off.filter(x => x !== k) : [...S().off, k] }); } });
-let nameT; addEventListener('input', e => { const c = e.target.dataset.c, v = e.target.value; if (['f-h', 'f-m'].includes(e.target.id)) goalSum(); if (c === 'obname') ui.ob.name = v; if (c === 'name') { clearTimeout(nameT); nameT = setTimeout(() => setS({ name: v.trim() }), 500); } });
+let nameT; addEventListener('input', e => { const c = e.target.dataset.c, v = e.target.value; if (['f-h', 'f-m'].includes(e.target.id)) goalSum(); if (e.target.id === 'f-n') { for (const b of document.querySelectorAll('[data-a^="sethours"]')) b.setAttribute('aria-pressed', b.dataset.a === 'sethours:' + +v); const o = document.getElementById('share-out'); if (o) o.textContent = shareOut(+v, document.querySelector('.sheet').dataset.g); } if (c === 'obname') ui.ob.name = v; if (c === 'name') { clearTimeout(nameT); nameT = setTimeout(() => setS({ name: v.trim() }), 500); } });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
   const s = document.querySelector('.sheet'); if (e.key === 'Tab' && s) { const l = [...s.querySelectorAll('button,input:not([type=hidden]),select,textarea')].filter(x => x.offsetParent); if (!l.length) return; if (e.shiftKey && (document.activeElement === l[0] || document.activeElement === s)) { e.preventDefault(); l[l.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === l[l.length - 1]) { e.preventDefault(); l[0].focus(); } }
@@ -120,7 +135,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
 
 function boot(saved) {
   if (saved && saved.route) Object.assign(ui, saved);
-  Store.load(); Store.listeners.push(kind => { if (kind !== 'status') Alerts.plan(); if (kind !== 'status' || ['profile', 'data', 'account'].includes(ui.route)) render(); }); render(); setInterval(tick, 250); Store.connect(); setTimeout(warmArt, 900);
+  Store.load(); Store.listeners.push(kind => { if (kind !== 'status') { Alerts.plan(); Cloud.devices(); } if (kind !== 'status' || ['profile', 'data', 'account'].includes(ui.route)) render(); }); render(); setInterval(tick, 250); Store.connect(); setTimeout(warmArt, 900); booted = true; if (later) openFrom(later);
   if (window.claude && claude.use) claude.use('sample').then(s => { sampler = s; if (ui.route === 'coach') render(); }, () => {});
   const t = T(); if (t.live && t.run && t.mode === 'stopwatch' && elapsed(t) > 4 * 3600) openSheet('Still revising?', `<p>Your ${h(sub(t.sub).name)} stopwatch has been running for ${hm(elapsed(t) / 60)}. If you forgot to stop it, finish now and correct the time.</p>`, () => { closeSheet(); endTimer(); return false; }, 'Finish and correct it', '<button type="button" class="btn alt" data-a="close">Keep going</button>');
 }
@@ -131,9 +146,9 @@ let drag = null, held; addEventListener('pointerdown', e => {
 });
 addEventListener('pointermove', e => { if (drag) { const d = Math.max(0, e.clientY - drag.y); drag.s.style.transform = `translateY(${d}px)`; drag.d = d; } });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { clearTimeout(held); if (!drag) return; const { s, d } = drag; drag = null; if (d > 110) closeSheet(); else { s.style.transition = 'transform .2s'; s.style.transform = ''; setTimeout(() => s.style.transition = '', 220); } });
-const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ route: ui.route, day: ui.day, period: ui.period, off: ui.off, sub: ui.sub, ob: ui.ob }));
+const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ route: ['talk', 'group'].includes(ui.route) ? 'friends' : ui.route, day: ui.day, period: ui.period, off: ui.off, sub: ui.sub, ob: ui.ob }));
 // Lift sheets above the on-screen keyboard where the system does not do it.
-if (window.visualViewport) visualViewport.addEventListener('resize', () => { const v = visualViewport, k = v.scale > 1.01 ? 0 : Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', (k > 80 ? k : 0) + 'px'); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { const v = visualViewport, k = v.scale > 1.01 ? 0 : Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', (k > 80 ? k : 0) + 'px'); const l = document.getElementById('msgs'); if (l) l.scrollTop = l.scrollHeight; });
 // Phone app: the Android back button, opening from a notification, and leaving or returning to the app.
 // Opened from a friend's invite link: take them straight to adding that friend.
 const invite = { code: (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '') };
@@ -143,7 +158,13 @@ function useInvite() {
   const c = invite.code; invite.code = ''; go('friends'); askFriend(c); try { history.replaceState(null, '', location.pathname); } catch (e) {}
 }
 function goBack() { if (document.getElementById('sheet')) return closeSheet(); if (PARENT[ui.route]) return go(PARENT[ui.route]); if (ui.route !== 'home') return go('home'); if (!Store.docs.settings && ui.ob.step) { ui.ob.step--; return render(); } if (window.SVNative) SVNative.leave(); }
-function openFrom(r) { if (Store.docs.settings && PAGES[r]) go(r); }
+let booted = false, later = null;
+function openFrom(r) {
+  if (!booted) { later = r; return; } if (!Store.docs.settings) return; const [p, x] = String(r).split(':'); if (p === 'groups') { ui.ftab = 'groups'; return ui.route === 'friends' ? render() : go('friends'); }
+  if (p === 'talk') { if (!S().social) return; if (ui.route === 'talk' && ui.pal !== x) ui.route = 'friends'; ui.pal = x; Talk.load(x); } if (p === 'group') { ui.gid = x; if (ui.route === 'group') return render(); } if (PAGES[p]) go(p);
+}
+// An alert that arrives while the app is open, and this phone's address for alerts.
+addEventListener('sv-push', () => { if (S().social) Cloud.meet(); }); addEventListener('sv-token', e => Cloud.address(e.detail));
 addEventListener('sv-pause', () => { clearTimeout(Alerts.t); Alerts.send(); if (Native.phone) Native.copy(Store.KEY); Store.push(); });
 addEventListener('sv-resume', () => { tick(); Alerts.sent = ''; Alerts.plan(); });
 if (hot && hot.ready) hot.ready(boot); else Native.recover(Store.KEY).then(() => { boot(hot && hot.data); if (window.SVNative) SVNative.ready(); Alerts.plan(); setTimeout(useInvite, 1800); if ('serviceWorker' in navigator && !Native.phone && !Native.preview() && document.querySelector('link[rel=manifest]')) navigator.serviceWorker.register('sw.js').catch(() => {}); });

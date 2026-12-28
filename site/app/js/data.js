@@ -16,7 +16,7 @@ const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 36
 const FEATURES = [
   ['planner', 'Planner', 'Revision timetable and exam countdowns', 'calendar'],
   ['coach', 'Study coach', 'Suggested revision plans', 'sparkles'],
-  ['friends', 'Friends', 'Share hours and run group challenges', 'users'],
+  ['friends', 'Friends', 'Study groups, messages and challenges', 'users'],
   ['grades', 'Grade tracker', 'Results over time and target grades', 'trend'],
   ['streaks', 'Streaks', 'Days in a row, with rest days', 'flame'],
   ['badges', 'Achievements', 'Points, levels and badges', 'trophy'],
@@ -34,7 +34,7 @@ const iconFor = n => (ICON_FOR.find(([r]) => r.test(n)) || [0, 'book'])[1];
 let memo = {}, memoRev = -1;
 const once = (k, f) => { if (memoRev !== Store.rev) { memo = {}; memoRev = Store.rev; } return k in memo ? memo[k] : memo[k] = f(); };
 const list = k => once('l:' + k, () => Object.entries(Store.docs).filter(([, d]) => d.k === k).map(([id, d]) => ({ id, ...d })));
-const DEFAULTS = { k: 'settings', name: '', stage: 'alevel', goal: 120, weekMins: 0, rest: [], style: 'orbit', mode: 'dark', accent: 0, plain: false, off: [], seen: [], challenge: 50, sound: true };
+const DEFAULTS = { k: 'settings', name: '', stage: 'alevel', goal: 120, weekMins: 0, rest: [], style: 'orbit', mode: 'dark', accent: 0, plain: false, off: [], seen: [], challenge: 50, chart: 'bar', sound: true };
 const S = () => once('s', () => { const s = { ...DEFAULTS, ...(Store.docs.settings || {}) }; if (s.weekMins) s.goal = Math.max(5, Math.round(s.weekMins / (7 - s.rest.length || 7))); return s; });
 const setS = p => Store.put('settings', { ...S(), ...p });
 const on = f => !S().off.includes(f);

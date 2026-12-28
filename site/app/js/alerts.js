@@ -1,6 +1,6 @@
 // Alerts: time left, time's up, planned sessions, a daily nudge and streak savers.
 // upcoming() works out what is due. The phone schedules those, so they arrive with the app closed.
-const ALERTS = { on: false, end: true, warn: 5, plan: 10, daily: '17:00', streak: true };
+const ALERTS = { on: false, end: true, warn: 5, plan: 10, daily: '17:00', streak: true, friends: true };
 const prefs = () => ({ ...ALERTS, ...(S().alerts || {}) });
 const at = (k, t) => { const d = day(k), [h, m] = t.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
 

@@ -3,7 +3,7 @@
 // move to a new phone. The server functions this talks to are in cloud/studyvale.sql.
 const CHEERS = ['Nice work', 'Keep going', 'You have got this', 'Proud of you', 'Time for a break?', 'Study with me?'];
 const Cloud = {
-  sb: null, user: null, social: null, state: 'off', polls: 0,
+  sb: null, user: null, social: null, state: 'off', polls: 0, sums: {},
   on: () => !!(CONFIG.supabaseUrl && CONFIG.supabaseKey && window.supabase),
   email() { return this.user && this.user.email || ''; },
 
@@ -12,7 +12,7 @@ const Cloud = {
       this.sb = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'studyvale.auth', ...(window.SVNative && SVNative.storage ? { storage: SVNative.storage } : {}) } });
       addEventListener('online', () => this.wake());
       document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
-      setInterval(() => { if (document.hidden) return; this.polls++; if (this.polls % 2 === 0) Store.push(); if (S().social && (ui.route === 'friends' || this.polls % 4 === 0)) this.meet(); }, 15000);
+      setInterval(() => { this.polls++; if (document.hidden && (Native.phone || !('Notification' in window) || Notification.permission !== 'granted')) return; if (this.polls % 2 === 0) Store.push(); if (S().social && (['friends', 'group', 'talk'].includes(ui.route) || !Native.phone || this.polls % 4 === 0)) this.meet(); }, 15000);
     }
     try {
       let { data: { session } } = await this.sb.auth.getSession();
@@ -20,13 +20,13 @@ const Cloud = {
       this.use(session.user);
     } catch (e) { this.state = 'waiting'; Store.setStatus('waiting'); clearTimeout(this.retry); this.retry = setTimeout(() => this.start(), 20000); }
   },
-  wake() { if (this.state === 'on') { Store.push(); if (S().social) this.meet(); } else this.start(); },
+  wake() { if (this.state === 'on') { Store.push(); if (S().social) { this.meet(); Talk.retry(); } } else this.start(); },
   use(user) {
     // A different account on this phone: send everything on it to the new one.
     if (Store.uid !== user.id) { Store.since = 0; for (const id in Store.docs) Store.dirty[id] = 'set'; }
     this.user = user; Store.uid = user.id; this.state = 'on';
     Store.sync = async (since, changes) => { const r = await this.sb.rpc('sv_sync', { p_since: since, p_changes: changes }); if (r.error) throw r.error; return r.data; };
-    Store.keep(); Store.push(); if (S().social) this.meet();
+    Store.keep(); Store.push(); if (S().social) this.meet(); this.devices();
   },
 
   // ---- friends ----
@@ -41,16 +41,28 @@ const Cloud = {
       const was = this.social, now = JSON.stringify(r.data); this.social = r.data; this.socialAt = Date.now(); this.socialError = false;
       for (const c of r.data.cheers) { banner(`${c.name}: ${CHEERS[c.kind]}`, 'From your friends on StudyVale', 'cheer', 'friends'); Native.buzz('good'); }
       const fresh = r.data.asks.filter(a => was && !was.asks.some(x => x.id === a.id)); if (fresh.length && ui.route !== 'friends') banner(`${fresh[0].name} wants to be friends`, 'Open Friends to answer', 'users', 'friends');
-      if (now !== this.last && ['friends', 'profile'].includes(ui.route)) render(); this.last = now;
+      const old = id => { const f = was && was.friends.find(x => x.id === id); return f && f.last ? f.last.id : 0; }, inv = (r.data.groups || []).filter(g => !g.joined && was && !(was.groups || []).some(x => x.id === g.id));
+      if (was) for (const f of r.data.friends) if (f.unread && f.last && !f.last.me && f.last.id > old(f.id)) { if (Talk.open(f.id) && !document.hidden) Talk.load(f.id); else { banner(f.name, f.last.text, 'chat', 'talk:' + f.id); Native.buzz('good'); if (document.hidden) Native.webNotify({ id: 'talk' + f.id, title: f.name, body: f.last.text }); } }
+      if (inv.length && ui.route !== 'friends') banner(`${inv[0].by || 'A friend'} invited you to ${inv[0].name}`, 'Open Groups to answer', 'users', 'groups');
+      for (const g of r.data.groups || []) { const k = g.id + g.hours + g.start, n = g.joined ? groupSum(g) : 0, o = this.sums[k]; this.sums[k] = n; if (o != null && o < g.hours * 60 && n >= g.hours * 60) { celebrate(); toast(`${g.name} finished the ${g.hours}-hour challenge`); } }
+      if (now !== this.last) ['friends', 'profile', 'group', 'talk'].includes(ui.route) ? render() : drawNav(); this.last = now;
     } catch (e) { this.socialError = true; if (ui.route === 'friends') render(); }
     this.meeting = false;
   },
   // Turning friends off also clears what they could see.
   async hide() { this.social = null; this.last = ''; try { await this.sb.rpc('sv_social', { p: { ...this.me(), mins: 0, streak: 0, level: 1, studying: null, since: null } }); } catch (e) {} },
+  // Asks the server to deliver what was just sent to phones that have the app closed.
+  push() { if (this.sb && this.state === 'on') this.sb.functions.invoke('push', { body: {} }).catch(() => {}); },
+  // This phone's address for alerts. Kept up to date with the notification settings.
+  devices() {
+    if (!Native.phone || !SVNative.push || this.state !== 'on') return; const a = prefs(), want = !!(S().social && on('friends') && a.on && a.friends), k = want + this.user.id; if (k === this.dev) return; this.dev = k;
+    if (want) return SVNative.push.on().catch(() => { this.dev = ''; }); const t = localStorage.getItem('studyvale.push'); if (t) this.call('sv_device', { p_token: t, p_platform: Native.platform, p_on: false }).then(() => localStorage.removeItem('studyvale.push'), () => { this.dev = ''; });
+  },
+  async address(t) { try { await this.call('sv_device', { p_token: t, p_platform: Native.platform, p_on: true }); localStorage.setItem('studyvale.push', t); } catch (e) { this.dev = ''; } },
   async call(fn, args) { const r = await this.sb.rpc(fn, args); if (r.error) throw r.error; return r.data; },
   async ask(code) {
     const r = await this.call('sv_ask', { p_code: code });
-    await this.meet(); return { sent: 'Request sent. They need to accept it', friends: 'You are now friends', already: 'You are already friends', waiting: 'You already asked. They need to accept it' }[r] || { bad: { none: 'No one has that code. Check it and try again.', self: 'That is your own code. Send it to a friend instead.', slow: 'Too many tries. Wait an hour and try again.', full: 'You have reached 200 friends.' }[r] || 'That did not work. Try again.' };
+    this.push(); await this.meet(); return { sent: 'Request sent. They need to accept it', friends: 'You are now friends', already: 'You are already friends', waiting: 'You already asked. They need to accept it' }[r] || { bad: { none: 'No one has that code. Check it and try again.', self: 'That is your own code. Send it to a friend instead.', slow: 'Too many tries. Wait an hour and try again.', full: 'You have reached 200 friends.' }[r] || 'That did not work. Try again.' };
   },
 
   // ---- email, so an account can move to another phone ----
@@ -76,6 +88,7 @@ const Cloud = {
     this.user = user; Store.changed(); return 'linked';
   },
   async leave(del) {
+    const tk = localStorage.getItem('studyvale.push'); if (tk && !del) { await this.call('sv_device', { p_token: tk, p_platform: Native.platform, p_on: false }).catch(() => {}); } localStorage.removeItem('studyvale.push'); this.dev = ''; Talk.box = {}; Talk.shown = {};
     if (del) await this.call('sv_delete_account'); else { await Store.exchange(); if (Object.keys(Store.dirty).length) throw { message: 'Not everything is saved yet. Connect to the internet and try again.' }; }
     await this.sb.auth.signOut({ scope: 'local' }).catch(() => {});
     Store.sync = null; Store.docs = {}; Store.dirty = {}; Store.delAt = {}; Store.since = 0; Store.uid = null; this.user = null; this.social = null; this.state = 'off'; this.last = '';
