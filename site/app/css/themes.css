@@ -1,0 +1,20 @@
+/* The four StudyVale styles. Same values as the colour sets in the Figma file.
+   s1 to s8 are the subject colours. To add a style, copy a block and add it to STYLES in js/screens.js. */
+:root[data-style=orbit]{--display:Sora,system-ui,sans-serif;--dw:700;--body:'DM Sans',system-ui,sans-serif;--ds:1;--r:26px;--rc:18px;--rb:8px;--di:normal}
+:root[data-style=pulse]{--display:'Barlow Condensed',system-ui,sans-serif;--dw:800;--body:Barlow,system-ui,sans-serif;--ds:1.2;--r:10px;--rc:8px;--rb:2px;--di:italic}
+:root[data-style=nightfall]{--display:Nunito,system-ui,sans-serif;--dw:900;--body:Nunito,system-ui,sans-serif;--ds:1.04;--r:22px;--rc:24px;--rb:12px;--di:normal}
+:root[data-style=bloom]{--display:Fraunces,system-ui,sans-serif;--dw:700;--body:Figtree,system-ui,sans-serif;--ds:1.04;--r:18px;--rc:14px;--rb:6px;--di:normal}
+:root[data-style=orbit][data-mode=dark]{color-scheme:dark;--bg:#0B0818;--card:#181230;--card2:#2A2148;--line:#342A55;--text:#FBF7FF;--text2:#B7ACCF;--accent:#FFB26B;--on:#2A1400;--soft:#3A2433;--s1:#FFB26B;--s2:#F08BC0;--s3:#9C8CFF;--s4:#6FD3E8;--s5:#F7E08A;--streak:#FF8A3D;--s6:#8FD694;--s7:#F2A0A0;--s8:#D8C6A4}
+:root[data-style=orbit][data-mode=light]{color-scheme:light;--bg:#F6F1FB;--card:#FFFFFF;--card2:#EAE1F4;--line:#DDD0EC;--text:#23163A;--text2:#685A80;--accent:#A84006;--on:#FFFFFF;--soft:#FBE4D3;--s1:#C2530D;--s2:#B83E86;--s3:#6B55D6;--s4:#1D7F96;--s5:#8A6A00;--streak:#D4560B;--s6:#3E7F2E;--s7:#B23B3B;--s8:#7A6240}
+:root[data-style=pulse][data-mode=dark]{color-scheme:dark;--bg:#0C0F0E;--card:#161B19;--card2:#26302C;--line:#2C3834;--text:#F4FAF7;--text2:#9DB0A8;--accent:#2EF2A0;--on:#04140D;--soft:#123527;--s1:#2EF2A0;--s2:#3FC5F0;--s3:#F5D547;--s4:#FF8A5B;--s5:#C79BFF;--streak:#FF8A3D;--s6:#8FD694;--s7:#F2A0A0;--s8:#D8C6A4}
+:root[data-style=pulse][data-mode=light]{color-scheme:light;--bg:#F1F5F3;--card:#FFFFFF;--card2:#DFE8E4;--line:#CFDBD5;--text:#0E1512;--text2:#52635B;--accent:#00734A;--on:#FFFFFF;--soft:#D3F0E3;--s1:#00895A;--s2:#0B78A8;--s3:#8F7300;--s4:#C4501F;--s5:#7C46C7;--streak:#D4560B;--s6:#3E7F2E;--s7:#B23B3B;--s8:#7A6240}
+:root[data-style=nightfall][data-mode=dark]{color-scheme:dark;--bg:#0A1226;--card:#142040;--card2:#23325A;--line:#2B3B66;--text:#F2F6FF;--text2:#A6B5D8;--accent:#8DB4FF;--on:#0A1733;--soft:#1F335F;--s1:#8DB4FF;--s2:#6FDCC0;--s3:#FFC56E;--s4:#F59BB0;--s5:#B9A5FF;--streak:#FF9A4D;--s6:#8FD694;--s7:#F2A0A0;--s8:#D8C6A4}
+:root[data-style=nightfall][data-mode=light]{color-scheme:light;--bg:#EEF3FB;--card:#FFFFFF;--card2:#DCE6F5;--line:#CCD9EE;--text:#14213D;--text2:#55658A;--accent:#2C5CCB;--on:#FFFFFF;--soft:#DBE7FF;--s1:#2C5CCB;--s2:#14806A;--s3:#B06A00;--s4:#C04464;--s5:#6C52C9;--streak:#D4560B;--s6:#3E7F2E;--s7:#B23B3B;--s8:#7A6240}
+:root[data-style=bloom][data-mode=dark]{color-scheme:dark;--bg:#1E1216;--card:#2C1B21;--card2:#432B33;--line:#4D323B;--text:#FFF4EC;--text2:#CDB0AC;--accent:#FF9DB5;--on:#3A0E1C;--soft:#4A2330;--s1:#FF9DB5;--s2:#9AD19A;--s3:#F6BE73;--s4:#9CC0F2;--s5:#CDA9EC;--streak:#FF9A4D;--s6:#8FD694;--s7:#F2A0A0;--s8:#D8C6A4}
+:root[data-style=bloom][data-mode=light]{color-scheme:light;--bg:#FFF8F0;--card:#FFFFFF;--card2:#F7E8DC;--line:#EEDACB;--text:#3A1A22;--text2:#7A5A5C;--accent:#B0335A;--on:#FFFFFF;--soft:#FBE0E6;--s1:#B0335A;--s2:#3F7D4E;--s3:#B8690F;--s4:#3B6FB5;--s5:#8156A8;--streak:#D4560B;--s6:#3E7F2E;--s7:#B23B3B;--s8:#7A6240}
+:root[data-accent='1']{--accent:var(--s1)!important;--soft:color-mix(in srgb,var(--s1) 20%,var(--card))!important}
+:root[data-accent='2']{--accent:var(--s2)!important;--soft:color-mix(in srgb,var(--s2) 20%,var(--card))!important}
+:root[data-accent='3']{--accent:var(--s3)!important;--soft:color-mix(in srgb,var(--s3) 20%,var(--card))!important}
+:root[data-accent='4']{--accent:var(--s4)!important;--soft:color-mix(in srgb,var(--s4) 20%,var(--card))!important}
+:root[data-accent='5']{--accent:var(--s5)!important;--soft:color-mix(in srgb,var(--s5) 20%,var(--card))!important}
+:root[data-accent][data-mode=dark]:not([data-accent='0']){--on:#120d1c!important}:root[data-accent][data-mode=light]:not([data-accent='0']){--on:#fff!important}
