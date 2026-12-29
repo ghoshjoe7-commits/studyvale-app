@@ -1,0 +1,41 @@
+// "Your week in orbit": one week as a picture to keep or share.
+function recapData(off = 0) {
+  const a = add(monday(today()), off * 7), b = add(a, 6), ss = sessions().filter(s => s.day >= a && s.day <= b), by = {}, days = {}; for (const s of ss) { by[s.sub] = (by[s.sub] || 0) + s.mins; days[s.day] = (days[s.day] || 0) + s.mins; }
+  const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0], best = Object.entries(days).sort((x, y) => y[1] - x[1])[0], w = worlds(), found = PLANETS.filter(p => p.n && w.when[p.id] >= a && w.when[p.id] <= b).pop(), green = list('topic').filter(t => t.rag === 'g' && t.got >= a && t.got <= b).length, up = xpKind('topic').filter(d => d.day >= a && d.day <= b).length;
+  const pts = ss.reduce((t, s) => t + sesXp(s.mins), 0) + xpDocs().filter(d => d.day >= a && d.day <= b).reduce((t, d) => t + d.n, 0);
+  return { a, b, mins: ss.reduce((t, s) => t + s.mins, 0), active: Object.keys(days).length, week: [...Array(7)].map((_, i) => days[add(a, i)] || 0), top: top && { name: sub(top[0]).name, mins: top[1] }, best: best && { day: DAYS[dow(best[0])], mins: best[1] }, found, planet: found || PL[(Object.entries(w.weeks[a] || {}).sort((x, y) => y[1] - x[1])[0] || [])[0]] || w.active, green, up, xp: pts };
+}
+const long = m => { const a = Math.floor(m / 60), b = Math.round(m % 60); return [a ? `${a} ${a === 1 ? 'hour' : 'hours'}` : '', b || !a ? `${b} ${b === 1 ? 'minute' : 'minutes'}` : ''].filter(Boolean).join(' '); };
+const recapWhen = d => { const x = day(d.a), y = day(d.b), m = k => MONTHS[k.getMonth()].slice(0, 3); return x.getMonth() === y.getMonth() ? `${x.getDate()} to ${y.getDate()} ${MONTHS[y.getMonth()]} ${y.getFullYear()}` : `${x.getDate()} ${m(x)} to ${y.getDate()} ${m(y)} ${y.getFullYear()}`; };
+const recapRows = d => [['⏱️', long(d.mins), 'studied'], ['🔥', `${d.active} active ${d.active === 1 ? 'day' : 'days'}`, ''], ['📚', d.top ? d.top.name : '', 'most studied subject'], ['🏆', d.best ? d.best.day : '', 'best day'], ['🪐', d.found ? d.found.name : planetName(d.planet), d.found ? 'new planet discovered' : worlds().p(d.planet.id) >= 1 ? 'planet fully grown' : `planet growing, stage ${stageOf(worlds().p(d.planet.id))} of 5`], d.green || !d.xp ? ['⭐', `${d.green} ${d.green === 1 ? 'topic' : 'topics'} mastered`, ''] : ['⭐', `${d.xp} XP`, 'earned']].filter(r => r[1] && (withWorlds() || r[0] !== '🪐') && (on('topics') || !/topic/.test(r[1])));
+
+function recapPage() {
+  const d = recapData(ui.roff || 0), o = ui.roff || 0;
+  return `<div class="screen narrow">${top_('Your week in orbit', '', 1)}<div class="row sb"><button class="ib" data-a="roff:-1" aria-label="Earlier week">${ic('left')}</button><b>${o === 0 ? 'This week' : o === -1 ? 'Last week' : recapWhen(d)}</b><button class="ib" data-a="roff:1" aria-label="Later week" ${o >= 0 ? 'disabled style="opacity:.3"' : ''}>${ic('right')}</button></div>
+${d.mins ? `<canvas id="recap" width="1080" height="1350" role="img" aria-label="${h(`Your week in orbit, ${recapWhen(d)}. ${recapRows(d).map(r => [r[1], r[2]].filter(Boolean).join(' ')).join('. ')}`)}"></canvas><button class="btn" data-a="sharerecap">${ic('share')}Share my week</button><div class="set"><label><span class="acc">${ic('user')}</span><span class="gr"><b>Show my name on the card</b></span><input class="sw" type="checkbox" data-c="recapName" ${S().recapName === false ? '' : 'checked'}></label></div>` : `<div class="empty">${ic('planet', 30)}<p>${o === 0 ? 'Study this week and your card will appear here.' : 'No study was saved that week.'}</p>${o === 0 ? `<button class="pill" data-a="go:focus">${ic('play', 16)}Start a session</button>` : ''}</div>`}</div>`;
+}
+async function drawRecap(cv, d) {
+  const P = d.planet, W = 1080, H = 1350, g = cv.getContext('2d'), F = '"Sora",system-ui,sans-serif', B = '"DM Sans",system-ui,sans-serif'; try { await Promise.all([Worlds.need(P.id, 1, true), Worlds.need(P.id, 0, true), document.fonts.load('700 60px Sora'), document.fonts.load('700 30px "DM Sans"'), document.fonts.load('500 30px "DM Sans"')]); } catch (e) {}
+  const T_ = (t, x, y, font, c, al = 'left', max) => { g.font = font; g.fillStyle = c; g.textAlign = al; if (max) { let z = +/(\d+)px/.exec(font)[1]; while (z > 22 && g.measureText(t).width > max) { z -= 2; g.font = font.replace(/\d+px/, z + 'px'); } } g.fillText(t, x, y); };
+  const bg = g.createLinearGradient(0, 0, W * .5, H); bg.addColorStop(0, P.top); bg.addColorStop(.55, P.low); bg.addColorStop(1, P.top); g.fillStyle = bg; g.fillRect(0, 0, W, H); const r = rnd(41); g.fillStyle = '#fff'; for (let i = 0; i < 240; i++) { g.globalAlpha = .1 + r() * .7; g.beginPath(); g.arc(r() * W, r() * H, .8 + r() * r() * 3, 0, 7); g.fill(); } g.globalAlpha = 1;
+  // the planet, on its orbit
+  const px = 800, py = 400, R = 205; Scene.glow(g, px, py, 520, P.accent, '55'); g.strokeStyle = P.accent; g.globalAlpha = .35; g.lineWidth = 2.5; for (const k of [1.55, 1.95]) { g.beginPath(); g.ellipse(px, py, R * k, R * k * .34, -.3, 0, 7); g.stroke(); } g.globalAlpha = 1; const grown = d.found ? 1 : worlds().p(P.id), pic = Worlds.get(P.id, grown, true) || await Worlds.need(P.id, grown, true).then(() => Worlds.get(P.id, grown, true), () => null), z = R / P.r; if (pic) g.drawImage(pic, px - P.x * z, py - P.y * z, z, z);
+  await new Promise(ok => { const i = new Image(); i.onload = () => { g.save(); g.translate(560, 505); g.rotate(-.35); g.drawImage(i, -48, -48, 96, 96); g.restore(); ok(); }; i.onerror = ok; i.src = 'data:image/svg+xml,' + encodeURIComponent(shipSvg(myShip(), '#FFB26B', 192)); });
+  T_('YOUR WEEK', 72, 150, `700 76px ${F}`, '#fff'); T_('IN ORBIT', 72, 236, `700 76px ${F}`, P.accent); const who = S().recapName !== false && S().name ? S().name : ''; T_(who ? `${who}, ${recapWhen(d)}` : recapWhen(d), 74, 296, `500 31px ${B}`, '#E4DDF5', 'left', 500);
+  // seven days
+  const mx = Math.max(...d.week, 1); d.week.forEach((m, i) => { const x = 74 + i * 58, h_ = Math.max(7, m / mx * 96); g.fillStyle = m ? P.accent : 'rgba(255,255,255,.22)'; g.beginPath(); g.roundRect(x, 462 - h_, 36, h_, 10); g.fill(); T_('MTWTFSS'[i], x + 18, 502, `700 24px ${B}`, '#D3CDE4', 'center'); });
+  // the list
+  const rows = recapRows(d), y0 = 640, rh = Math.min(104, 610 / rows.length); g.fillStyle = 'rgba(8,4,20,.5)'; g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2; g.beginPath(); g.roundRect(52, y0 - 34, W - 104, rh * rows.length + 34, 44); g.fill(); g.stroke();
+  rows.forEach(([e, t, s], i) => { const y = y0 + i * rh + rh / 2 - 8; T_(e, 124, y + 17, `46px ${B}`, '#fff', 'center'); g.font = `700 42px ${F}`; const first = i === 0; T_(t, 188, s ? y + 2 : y + 15, `700 ${first ? 46 : 40}px ${F}`, '#fff', 'left', 760); if (s) T_(s[0].toUpperCase() + s.slice(1), 190, y + 38, `500 27px ${B}`, '#CFC6E6'); });
+  T_('StudyVale', W / 2, H - 34, `700 30px ${F}`, 'rgba(255,255,255,.85)', 'center');
+}
+async function shareRecap() {
+  const cv = document.getElementById('recap'); if (!cv) return; await ui.recapReady; const url = cv.toDataURL('image/png'), t = 'My week in orbit on StudyVale';
+  try { if (window.SVNative && SVNative.picture && await SVNative.picture(url.split(',')[1], t, 'Share my week')) return; } catch (e) {}
+  const f = new File([await (await new Promise(ok => cv.toBlob(ok, 'image/png'))).arrayBuffer()], 'My week in orbit.png', { type: 'image/png' });
+  if (!Native.preview() && navigator.canShare && navigator.canShare({ files: [f] })) try { await navigator.share({ files: [f], text: t }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  try { const dl = window.claude && claude.use && await claude.use('downloads'); if (dl) { await dl.save({ filename: f.name, data: f }); return toast('Card saved'); } } catch (e) { if (/declin|cancel/i.test(e && e.code || '')) return; }
+  const a = document.createElement('a'); a.href = url; a.download = f.name; a.click(); toast('Card saved to your downloads');
+}
+// Home shows last week's card from Sunday evening until Wednesday.
+const recapDue = () => { const t = today(), d = dow(t), o = d === 6 && new Date().getHours() >= 18 ? 0 : d < 3 ? -1 : null; if (o === null) return null; const a = add(monday(t), o * 7); return S().recapSeen === a || !total(a, add(a, 6)) ? null : { o, a }; };

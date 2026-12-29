@@ -9,12 +9,12 @@ const Store = {
   load() {
     try {
       const c = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-      if (c && c.docs) { this.docs = c.docs; this.dirty = c.dirty || {}; this.uid = c.uid || null; this.since = c.since || 0; this.delAt = c.delAt || {}; }
+      if (c && c.docs) { this.docs = c.docs; this.dirty = c.dirty || {}; this.uid = c.uid || null; this.since = c.since || 0; this.delAt = c.delAt || {}; this.n = c.n || 0; }
     } catch (e) { /* storage can be blocked: carry on without it */ }
     if (this.docs.settings) this.ready = true;
   },
   keep() {
-    try { localStorage.setItem(this.KEY, JSON.stringify({ docs: this.docs, dirty: this.dirty, uid: this.uid, since: this.since, delAt: this.delAt })); } catch (e) {}
+    try { localStorage.setItem(this.KEY, JSON.stringify({ docs: this.docs, dirty: this.dirty, uid: this.uid, since: this.since, delAt: this.delAt, n: this.n = (this.n || 0) + 1 })); } catch (e) {}
     Native.keep(this.KEY);
   },
   changed() { this.rev++; this.listeners.forEach(f => f()); },

@@ -1,12 +1,12 @@
 // Alerts: time left, time's up, planned sessions, a daily nudge and streak savers.
 // upcoming() works out what is due. The phone schedules those, so they arrive with the app closed.
-const ALERTS = { on: false, end: true, warn: 5, plan: 10, daily: '17:00', streak: true, friends: true };
+const ALERTS = { on: false, end: true, warn: 5, plan: 10, daily: '17:00', streak: true, friends: true, lock: true, recap: true };
 const prefs = () => ({ ...ALERTS, ...(S().alerts || {}) });
 const at = (k, t) => { const d = day(k), [h, m] = t.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
 
 function upcoming(now = Date.now(), days = 7) {
   const a = prefs(), out = [], t = T(), push = (kind, when, title, body, route, key_) => { if (when > now) out.push({ id: alertId(kind + key_), kind, at: when, title, body, route }); };
-  if (t.live && t.run) {
+  if (t.live && t.run && !Lock.on()) {   // on Android the lock-screen timer says these itself
     const g = goalSecs(t), end = t.run - t.acc + g * 1000, name = [sub(t.sub).name, t.topic].filter(Boolean).join(', ');
     if (g && t.phase === 'break') { if (a.end) push('end', end, 'Break over', `Ready for round ${t.round + 1} of ${sub(t.sub).name}?`, 'focus', 'b' + end); }
     else if (g) {
@@ -22,6 +22,7 @@ function upcoming(now = Date.now(), days = 7) {
     if (a.daily && !(i === 0 && done >= S().goal)) push('daily', at(k, a.daily), 'Ready to revise?', i === 0 && done ? `${hm(S().goal - done)} to go for today's goal.` : `Your goal is ${hm(S().goal)}. Even one short session counts.`, 'home', k);
     if (on('streaks') && a.streak && i < 2 && !done && streak() > 1) push('streak', at(k, '19:30'), `Keep your ${streak()}-day streak`, 'Ten minutes is enough for today.', 'focus', k);
   }
+  if (a.recap) for (let i = 0; i < Math.max(days, 7); i++) { const k = add(today(), i); if (dow(k) === 6 && (i || total(monday(k), k))) push('recap', at(k, '18:30'), 'Your week in orbit is ready', 'See your hours, your best day and what your planet did this week.', 'recap', k); }
   return out.sort((x, y) => x.at - y.at).slice(0, 48);   // iPhones hold 64 at most
 }
 const alertId = s => { let n = 7; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 2000000000; return n + 1; };
@@ -29,12 +30,12 @@ const alertId = s => { let n = 7; for (const c of String(s)) n = (n * 31 + c.cha
 const Alerts = {
   last: Date.now(), cache: null, key: '',
   // Ask the phone to deliver everything that is coming up. Called whenever something changes.
-  plan() { clearTimeout(this.t); this.t = setTimeout(() => this.send(), 400); },
+  plan() { Lock.send(); clearTimeout(this.t); this.t = setTimeout(() => this.send(), 400); },
   async send() { if (!Native.phone) return; const list = prefs().on ? upcoming() : [], k = JSON.stringify(list); if (k === this.sent) return; this.sent = k; try { await Native.schedule(list); } catch (e) { this.sent = ''; } },
   // While the app is open it shows its own banner.
   tick() {
     const now = Date.now(), k = Store.rev + ':' + Math.floor(now / 60000); if (k !== this.key) { this.key = k; this.cache = upcoming(this.last, 1); }
-    if (Native.platform !== 'android') for (const a of this.cache) if (a.at > this.last && a.at <= now && now - a.at < 90000 && (a.kind === 'warn' || prefs().on) && a.kind !== 'end') { banner(a.title, a.body, { warn: 'timer', plan: 'calendar', daily: 'book', streak: 'flame' }[a.kind], a.route); Native.buzz('light'); if (a.kind === 'warn') chime(1); if (document.hidden) Native.webNotify(a); }
+    if (Native.platform !== 'android') for (const a of this.cache) if (a.at > this.last && a.at <= now && now - a.at < 90000 && (a.kind === 'warn' || prefs().on) && a.kind !== 'end') { banner(a.title, a.body, { warn: 'timer', plan: 'calendar', daily: 'book', streak: 'flame', recap: 'planet' }[a.kind], a.route); Native.buzz('light'); if (a.kind === 'warn') chime(1); if (document.hidden) Native.webNotify(a); }
     this.last = now;
   },
   async turnOn() {
@@ -50,9 +51,10 @@ const Native = {
   get platform() { return window.SVNative ? SVNative.platform : 'web'; },
   preview: () => !!(window.claude && window.claude.use),
   schedule: l => SVNative.schedule(l),
-  // A second copy in the phone's own storage, in case the system clears the app's web storage.
-  keep(k) { if (this.phone) { clearTimeout(this.kt); this.kt = setTimeout(() => this.copy(k), 1500); } }, copy(k) { clearTimeout(this.kt); this.kt = 0; const v = localStorage.getItem(k); if (v) SVNative.storage.setItem(k, v); },
-  async recover(k) { try { if (this.phone && !localStorage.getItem(k)) { const v = await SVNative.storage.getItem(k); if (v) localStorage.setItem(k, v); } } catch (e) {} },
+  // A second copy in the phone's own storage, in case the system clears the app's web storage, or closes the app before that has reached the disk.
+  // Each save is numbered (n), and the newer copy wins when the app opens.
+  keep(k) { if (this.phone) { clearTimeout(this.kt); this.kt = setTimeout(() => this.copy(k), 400); } }, copy(k) { clearTimeout(this.kt); this.kt = 0; const v = localStorage.getItem(k); if (v) SVNative.storage.setItem(k, v).then(() => SVNative.storage.setItem(k + '.n', String(Store.n || 0))).catch(() => {}); },
+  async recover(k) { try { if (!this.phone) return; const l = localStorage.getItem(k); let have = -1; try { have = l ? JSON.parse(l).n || 0 : -1; } catch (e) {} if (l && !(+(await SVNative.storage.getItem(k + '.n')) > have)) return; const v = await SVNative.storage.getItem(k); if (v && JSON.parse(v).docs) localStorage.setItem(k, v); } catch (e) {} },
   buzz(k) { try { if (window.SVNative) SVNative.buzz(k); } catch (e) {} },
   async askPermission() {
     if (this.phone) return SVNative.askPermission();

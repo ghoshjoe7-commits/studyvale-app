@@ -35,12 +35,13 @@ function planet(R, dark, dpr) {
   }
   g.putImageData(im, 0, 0); return artCache[id] = c;
 }
-function orbitArt(cv, w, h, o, dark) {
+function orbitArt(cv, w, h, o, dark, world) {
   const dpr = Math.min(2, devicePixelRatio || 1); cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
   const { x, y, R } = o; let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
   const glow = g.createRadialGradient(x, y, R * .8, x, y, R * 3.2); glow.addColorStop(0, dark ? 'rgba(190,84,96,.26)' : 'rgba(255,196,160,.55)'); glow.addColorStop(1, 'rgba(120,60,110,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
   for (let i = 0; i < w * h / 1500; i++) { g.globalAlpha = r() * (dark ? .8 : .5); g.fillStyle = dark ? '#fff' : '#b9a2d8'; g.beginPath(); g.arc(r() * w, r() * h, .4 + r() * .9, 0, 7); g.fill(); } g.globalAlpha = 1;
   const ring = front => { for (let k = 0; k < 46; k++) { const t = k / 45, a = (.12 + .6 * Noise(t * 9, 2, 2, 3)) * (t > .52 && t < .6 ? .12 : 1) * Math.sin(Math.PI * Math.min(1, t * 1.15 + .06)); g.strokeStyle = dark ? `rgba(244,190,160,${a})` : `rgba(196,132,140,${a * .75})`; g.lineWidth = R * .0165; g.beginPath(); g.ellipse(x, y, R * (1.34 + .72 * t), R * (1.34 + .72 * t) * .2, -.3, front ? 0 : Math.PI, front ? Math.PI : 2 * Math.PI); g.stroke(); } };
+  if (world) { const [id, p] = world.split(':'), P = PL[id], big = R > 45, c = Worlds.get(id, +p, big), z = R * .94 / P.r; if (c) return g.drawImage(c, x - P.x * z, y - P.y * z + R * .06, z, z); Worlds.need(id, +p, big).then(() => { if (cv.isConnected) orbitArt(cv, w, h, o, dark, world); }, () => {}); return; }
   ring(false); g.drawImage(planet(R, dark, dpr), x - R, y - R, R * 2, R * 2);
   g.save(); g.beginPath(); g.arc(x, y, R - .5, 0, 7); g.clip(); g.strokeStyle = dark ? 'rgba(20,4,20,.34)' : 'rgba(150,90,110,.16)'; g.lineWidth = R * .13; g.beginPath(); g.ellipse(x + R * .02, y + R * .13, R * 1.6, R * .34, -.3, 0, Math.PI); g.stroke(); g.restore();
   ring(true);
@@ -70,7 +71,8 @@ function photoArt(el, w, h, v, name) {
 }
 // Draw the planets for the other tabs while nothing else is happening, so opening them never stutters.
 function warmArt() {
-  if (S().style !== 'orbit' || S().plain) return; const dark = document.documentElement.dataset.mode === 'dark', dpr = Math.min(2, devicePixelRatio || 1), later = window.requestIdleCallback || (f => setTimeout(f, 250));
+  if (withWorlds()) { const w = worlds(), l = window.requestIdleCallback || (f => setTimeout(f, 250)); Worlds.need(w.active.id, w.p(w.active.id), true).then(() => l(() => Worlds.get(w.active.id, w.p(w.active.id), true)), () => {}); }
+  if (S().style !== 'orbit' || S().plain || withWorlds()) return; const dark = document.documentElement.dataset.mode === 'dark', dpr = Math.min(2, devicePixelRatio || 1), later = window.requestIdleCallback || (f => setTimeout(f, 250));
   const sizes = [62, Math.min(104, document.getElementById('app').clientWidth * .27)], one = () => { const R = sizes.shift(); if (R) { planet(R, dark, dpr); later(one); } }; later(one);
 }
 // Fills every <div data-art="hero|focus|banner|thumb" data-style data-dark>
@@ -79,7 +81,7 @@ function paintArt(root) {
     const w = el.clientWidth, h = el.clientHeight, v = el.dataset.art, st = el.dataset.style, dark = el.dataset.dark === '1'; if (!w || !h) continue;
     if (st === 'nightfall' || st === 'bloom') { photoArt(el, w, h, v, st + (dark ? '-dark' : '-light')); continue; }
     const cv = document.createElement('canvas');
-    if (st === 'orbit') { const o = { hero: { x: w - 98, y: h * .5, R: 72 }, focus: { x: w * .72, y: h * .42, R: Math.min(104, w * .27), moon: [w * .14, h * .52, 9] }, banner: { x: w > 700 ? w - 250 : w - 96, y: 96, R: 62 }, thumb: { x: w * .6, y: h * .5, R: h * .33, moon: [w * .13, h * .78, 4] } }[v]; orbitArt(cv, w, h, o, dark); }
+    if (st === 'orbit') { const o = { hero: { x: w - 98, y: h * .5, R: 72 }, focus: { x: w * .72, y: h * .42, R: Math.min(104, w * .27), moon: [w * .14, h * .52, 9] }, banner: { x: w > 700 ? w - 250 : w - 96, y: 96, R: 62 }, thumb: { x: w * .6, y: h * .5, R: h * .33, moon: [w * .13, h * .78, 4] } }[v]; orbitArt(cv, w, h, o, dark, v === 'thumb' ? '' : el.dataset.w); }
     else { const o = { hero: { x: w - 90, y: h * .5, s: 340 }, focus: { x: w * .74, y: h * .44, s: 400 }, banner: { x: w > 700 ? w - 250 : w - 96, y: 92, s: 360 }, thumb: { x: w * .72, y: h * .5, s: 210 } }[v]; pulseArt(cv, w, h, o, dark ? '#2EF2A0' : '#0a8a5a'); }
     el.replaceChildren(cv);
   }

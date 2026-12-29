@@ -19,7 +19,9 @@ const FEATURES = [
   ['friends', 'Friends', 'Study groups, messages and challenges', 'users'],
   ['grades', 'Grade tracker', 'Results over time and target grades', 'trend'],
   ['streaks', 'Streaks', 'Days in a row, with rest days', 'flame'],
-  ['badges', 'Achievements', 'Points, levels and badges', 'trophy'],
+  ['planets', 'Planets', 'Your universe, XP and rewards', 'planet'],
+  ['topics', 'Topic checklists', 'Red, amber and green topics', 'list'],
+  ['badges', 'Achievements', 'Badges for milestones', 'trophy'],
 ];
 const STAGES = {
   gcse: ['GCSE', ['Maths', 'English Language', 'English Literature', 'Biology', 'Chemistry', 'Physics', 'History', 'Geography', 'French', 'Spanish', 'Computer Science', 'Religious Studies', 'Business', 'Art', 'Music', 'PE'], ['U', '1', '2', '3', '4', '5', '6', '7', '8', '9']],
@@ -69,7 +71,7 @@ const bestStreak = () => once('best', () => {
   let n = 0, b = 0; for (let k = ks[0]; k <= today(); k = add(k, 1)) { if (minsOn()[k]) b = Math.max(b, ++n); else if (!rest.includes(dow(k)) && k !== today()) n = 0; } return b;
 });
 
-// ---- badges, points and levels ----
+// ---- badges and levels ----
 const BADGES = [
   ['first', 'First session', 'Save your first study session', 'play', () => [sessions().length, 1]],
   ['ten', '10 hours', 'Study for 10 hours in total', 'clock', () => [allMins() / 60, 10]],
@@ -85,8 +87,8 @@ const BADGES = [
   ['planner', 'Planner', 'Finish 10 planned sessions', 'calendar', () => [new Set(sessions().filter(s => s.plan).map(s => s.plan + s.day)).size, 10]],
 ];
 const badges = () => once('badges', () => BADGES.map(([id, name, how, icon, f]) => { const [a, b] = f(); return { id, name, how, icon, p: Math.min(1, a / b), got: a >= b || S().seen.includes(id) }; }));
-const LEVELS = ['Getting started', 'Finding a rhythm', 'Building habits', 'Focused learner', 'Steady scholar', 'Deep worker', 'Revision expert', 'Exam ready', 'Vale master'];
-const level = () => once('level', () => { const pts = Math.round(allMins() + badges().filter(b => b.got).length * 50), n = Math.floor(pts / 500); return { pts, n: n + 1, into: pts % 500, name: LEVELS[Math.min(LEVELS.length - 1, n)] }; });
+// Your level is the number of planets you have discovered.
+const level = () => { const w = worlds(); return { n: w.at, name: PLANETS[w.at - 1].name }; };
 
 // ---- planning without AI: gives time to subjects furthest behind, and to those with exams soon ----
 function suggest({ days = 7, len = 30, from = today(), skip = [], only = null } = {}) {
@@ -101,8 +103,8 @@ function suggest({ days = 7, len = 30, from = today(), skip = [], only = null } 
     while (room >= Math.min(len, S().goal) && n++ < 4) {
       const hit = busy.find(p => p.time && toMin(p.time) < t + len && toMin(p.time) + p.mins > t); if (hit) { t = toMin(hit.time) + hit.mins + 10; n--; if (t > 1260) break; continue; }
       if (t + len > 1290) break;
-      need.sort((a, b) => b.left - a.left); const pick = need.find(x => x.s.id !== last) || need[0];
-      out.push({ sub: pick.s.id, topic: '', date: k, time: fromMin(t), mins: len }); pick.left -= len; last = pick.s.id; room -= len; t += len + 10;
+      need.sort((a, b) => b.left - a.left); const pick = need.find(x => x.s.id !== last) || need[0]; pick.weak = pick.weak || (on('topics') ? weakTopics(pick.s.id) : []); const tp = pick.weak[(pick.i = pick.i == null ? 0 : pick.i + 1) % (pick.weak.length || 1)];
+      out.push({ sub: pick.s.id, topic: tp ? tp.name : '', date: k, time: fromMin(t), mins: len }); pick.left -= len; last = pick.s.id; room -= len; t += len + 10;
     }
   }
   return out;
@@ -133,6 +135,7 @@ function exampleData() {
   put('plan-demo1', { k: 'plan', sub: ss[Math.min(3, ss.length - 1)].id, topic: 'Market research', date: t, time: '16:00', mins: 35 });
   put('plan-demo2', { k: 'plan', sub: ss[0].id, topic: 'Past paper', date: t, time: '17:00', mins: 45 });
   put('plan-demo3', { k: 'plan', free: true, topic: 'Football', date: t, time: '18:30', mins: 90, repeat: true });
+  ss.slice(0, 5).forEach((s, i) => (starters(s) || []).slice(0, 7).forEach((n, j) => { const r_ = 'garagrg'[(j + i * 2) % 7]; put(`topic-demo${i}x${j}`, { k: 'topic', sub: s.id, name: n, rag: r_, n: j, ...(r_ === 'g' ? { got: add(t, -(j + i) % 9) } : {}) }); }));
   put('exam-demo1', { k: 'exam', sub: ss[1 % ss.length].id, title: 'Mock exam', date: add(t, 23) });
   const sc = STAGES[S().stage][2]; ss.slice(0, 3).forEach((s, i) => [70, 42, 12].forEach((ago, j) => put(`grade-demo${i}x${j}`, { k: 'grade', sub: s.id, title: 'Topic test', grade: sc[Math.min(sc.length - 1, sc.length - 4 + j + (i === 0 ? 1 : 0))], date: add(t, -ago) })));
   [['Amara', 640, 21, 11], ['Leo', 420, 6, 6], ['Sana', 515, 12, 8]].forEach(([name, mins, st, level], i) => put('friend-demo' + i, { k: 'friend', pid: 'demo' + i, name, mins, streak: st, level, date: t }));

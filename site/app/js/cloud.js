@@ -32,7 +32,7 @@ const Cloud = {
   // ---- friends ----
   me() {
     const t = T(), live = t.live && t.run && t.phase === 'focus';
-    return { name: S().name || 'Student', mins: Math.round(total(monday(today()), today())), week: monday(today()), streak: streak(), level: level().n, studying: live ? (S().showSubject ? sub(t.sub).name.slice(0, 40) : 'Studying') : null, since: live ? new Date(t.first || t.run).toISOString() : null };
+    return { name: S().name || 'Student', mins: Math.round(total(monday(today()), today())), week: monday(today()), streak: streak(), level: level().n, uni: uniCard(), studying: live ? (S().showSubject ? sub(t.sub).name.slice(0, 40) : 'Studying') : null, since: live ? new Date(t.first || t.run).toISOString() : null };
   },
   async meet() {
     if (this.state !== 'on' || this.meeting) return; this.meeting = true;
@@ -44,13 +44,14 @@ const Cloud = {
       const old = id => { const f = was && was.friends.find(x => x.id === id); return f && f.last ? f.last.id : 0; }, inv = (r.data.groups || []).filter(g => !g.joined && was && !(was.groups || []).some(x => x.id === g.id));
       if (was) for (const f of r.data.friends) if (f.unread && f.last && !f.last.me && f.last.id > old(f.id)) { if (Talk.open(f.id) && !document.hidden) Talk.load(f.id); else { banner(f.name, f.last.text, 'chat', 'talk:' + f.id); Native.buzz('good'); if (document.hidden) Native.webNotify({ id: 'talk' + f.id, title: f.name, body: f.last.text }); } }
       if (inv.length && ui.route !== 'friends') banner(`${inv[0].by || 'A friend'} invited you to ${inv[0].name}`, 'Open Groups to answer', 'users', 'groups');
+      const call = (r.data.rooms || []).find(o => !o.joined && was && !(was.rooms || []).some(x => x.id === o.id)); if (call && ui.route !== 'focus') banner(`${call.by || 'A friend'} wants to study together`, `${hm(call.mins)}. Tap to join`, 'rocket', 'friends');
       for (const g of r.data.groups || []) { const k = g.id + g.hours + g.start, n = g.joined ? groupSum(g) : 0, o = this.sums[k]; this.sums[k] = n; if (o != null && o < g.hours * 60 && n >= g.hours * 60) { celebrate(); toast(`${g.name} finished the ${g.hours}-hour challenge`); } }
-      if (now !== this.last) ['friends', 'profile', 'group', 'talk'].includes(ui.route) ? render() : drawNav(); this.last = now;
+      if (now !== this.last) ['friends', 'profile', 'group', 'talk', 'home', 'universe'].includes(ui.route) || ui.route === 'focus' && !T().live ? render() : drawNav(); this.last = now;
     } catch (e) { this.socialError = true; if (ui.route === 'friends') render(); }
     this.meeting = false;
   },
   // Turning friends off also clears what they could see.
-  async hide() { this.social = null; this.last = ''; try { await this.sb.rpc('sv_social', { p: { ...this.me(), mins: 0, streak: 0, level: 1, studying: null, since: null } }); } catch (e) {} },
+  async hide() { this.social = null; this.last = ''; try { await this.sb.rpc('sv_social', { p: { ...this.me(), mins: 0, streak: 0, level: 1, uni: null, studying: null, since: null } }); } catch (e) {} },
   // Asks the server to deliver what was just sent to phones that have the app closed.
   push() { if (this.sb && this.state === 'on') this.sb.functions.invoke('push', { body: {} }).catch(() => {}); },
   // This phone's address for alerts. Kept up to date with the notification settings.

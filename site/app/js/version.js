@@ -1,1 +1,1 @@
-const APP = {"version":"1.2.0","build":6,"notes":["Updates now arrive inside the app","Skip one and it waits for you in Profile"]};
+const APP = {"version":"1.3.0","build":7,"notes":["See your timer on the lock screen, and pause or cancel it there","Grow 12 planets in your own universe, and earn XP","Study together with friends, each in your own spaceship","Topic checklists that tell your coach what to revise next","Your week in orbit: a card to keep or share"]};
