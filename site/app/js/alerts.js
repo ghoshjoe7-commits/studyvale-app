@@ -61,7 +61,7 @@ const Native = {
   },
   webNotify(a) { if (this.phone || this.preview() || !('Notification' in window) || Notification.permission !== 'granted') return; const o = { body: a.body, icon: 'img/icon-192.png', tag: String(a.id) }; try { navigator.serviceWorker ? navigator.serviceWorker.ready.then(r => r.showNotification(a.title, o)) : new Notification(a.title, o); } catch (e) {} },
   async share(text) { if (window.SVNative && await SVNative.share(text)) return true; if (navigator.share && !this.preview()) try { await navigator.share({ text }); return true; } catch (e) { return e.name === 'AbortError'; } return false; },
-  bars() { try { if (window.SVNative) SVNative.bars(document.documentElement.dataset.mode); } catch (e) {} },
+  bars() { try { if (window.SVNative) SVNative.bars(document.documentElement.dataset.mode, getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()); } catch (e) {} },
 };
 let bannerT;
 function banner(title, body, icon = 'bell', route) {
