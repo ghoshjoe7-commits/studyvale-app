@@ -1,6 +1,6 @@
 // Alerts: time left, time's up, planned sessions, a daily nudge and streak savers.
 // upcoming() works out what is due. The phone schedules those, so they arrive with the app closed.
-const ALERTS = { on: false, end: true, warn: 5, plan: 10, daily: '17:00', streak: true, friends: true, lock: true, recap: true };
+const ALERTS = { on: false, end: true, warn: 5, plan: 10, daily: '17:00', streak: true, friends: true, lock: true, big: true, recap: true };
 const prefs = () => ({ ...ALERTS, ...(S().alerts || {}) });
 const at = (k, t) => { const d = day(k), [h, m] = t.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
 
@@ -40,7 +40,7 @@ const Alerts = {
   },
   async turnOn() {
     const r = await Native.askPermission();
-    if (r === 'granted' || r === 'inapp') { setS({ alerts: { ...prefs(), on: true } }); toast(r === 'inapp' ? 'Alerts will show while StudyVale is open' : 'Notifications are on'); return true; }
+    if (r === 'granted' || r === 'inapp') { setS({ alerts: { ...prefs(), on: true } }); toast(r === 'inapp' ? 'Alerts will show while StudyVale is open' : 'Notifications are on'); setTimeout(() => Lock.first(), 600); return true; }
     openSheet('Notifications are blocked', `<p>Your phone is blocking them for StudyVale. Open your phone's Settings, find StudyVale, and allow notifications. Then try again.</p>`, null, ''); return false;
   },
 };

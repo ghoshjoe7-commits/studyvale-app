@@ -24,7 +24,7 @@ const FEATURES = [
   ['badges', 'Achievements', 'Badges for milestones', 'trophy'],
 ];
 const STAGES = {
-  gcse: ['GCSE', ['Maths', 'English Language', 'English Literature', 'Biology', 'Chemistry', 'Physics', 'History', 'Geography', 'French', 'Spanish', 'Computer Science', 'Religious Studies', 'Business', 'Art', 'Music', 'PE'], ['U', '1', '2', '3', '4', '5', '6', '7', '8', '9']],
+  gcse: ['GCSE', ['Maths', 'English Language', 'English Literature', 'Biology', 'Chemistry', 'Physics', 'Combined Science', 'History', 'Geography', 'French', 'Spanish', 'Computer Science', 'Religious Studies', 'Business', 'Art', 'Music', 'PE'], ['U', '1', '2', '3', '4', '5', '6', '7', '8', '9']],
   alevel: ['A-level', ['Maths', 'Further Maths', 'Economics', 'Business', 'Biology', 'Chemistry', 'Physics', 'Psychology', 'Sociology', 'History', 'Geography', 'English Literature', 'Politics', 'Computer Science', 'Law', 'EPQ'], ['U', 'E', 'D', 'C', 'B', 'A', 'A*']],
   uni: ['University', ['Lectures', 'Seminar reading', 'Essay writing', 'Dissertation', 'Lab reports', 'Problem sets', 'Statistics', 'Programming', 'Languages', 'Exam practice'], ['Fail', 'Third', '2:2', '2:1', 'First']],
   other: ['Something else', ['Maths', 'English', 'Science', 'Languages', 'Programming', 'Music', 'Driving theory', 'Professional exam'], ['Fail', 'Pass', 'Merit', 'Distinction']],
@@ -132,10 +132,11 @@ function exampleData() {
   const topics = { Maths: ['Integration', 'Vectors', 'Proof'], Economics: ['Elasticity', 'Market failure'], Physics: ['Circular motion', 'Fields'], Business: ['Market research', 'Cash flow'], EPQ: ['Source notes'] };
   for (let i = 41; i >= 0; i--) { const k = add(t, -i); if (i > 12 && r() < .28) continue; const n = i ? 1 + Math.floor(r() * 3) : 2;
     for (let j = 0; j < n; j++) { const s = ss[Math.min(ss.length - 1, Math.floor(r() * r() * ss.length * 1.25))], d = day(k); d.setHours(i ? 16 + j : 8 + j, 5); const tp = topics[s.name]; put(`session-demo${i}x${j}`, { k: 'session', sub: s.id, topic: tp ? tp[Math.floor(r() * tp.length)] : '', start: d.getTime(), mins: 20 + Math.floor(r() * 9) * 5, day: k, how: 'timer' }); } }
+  const topicsFor = { Maths: ['Integration', 'Vectors', 'Proof', 'Quadratics', 'Trigonometric identities', 'The normal distribution', 'Forces'], Economics: ['Elasticity', 'Market failure', 'Oligopoly', 'Inflation', 'Fiscal policy', 'Exchange rates', 'Externalities'], Physics: ['Circular motion', 'Fields', 'Waves', 'Capacitors', 'Momentum', 'Radioactive decay', 'Materials'], Business: ['Market research', 'Cash flow', 'Break-even', 'Motivation', 'Ratio analysis', 'Pricing', 'Leadership'] };
   put('plan-demo1', { k: 'plan', sub: ss[Math.min(3, ss.length - 1)].id, topic: 'Market research', date: t, time: '16:00', mins: 35 });
   put('plan-demo2', { k: 'plan', sub: ss[0].id, topic: 'Past paper', date: t, time: '17:00', mins: 45 });
   put('plan-demo3', { k: 'plan', free: true, topic: 'Football', date: t, time: '18:30', mins: 90, repeat: true });
-  ss.slice(0, 5).forEach((s, i) => (starters(s) || []).slice(0, 7).forEach((n, j) => { const r_ = 'garagrg'[(j + i * 2) % 7]; put(`topic-demo${i}x${j}`, { k: 'topic', sub: s.id, name: n, rag: r_, n: j, ...(r_ === 'g' ? { got: add(t, -(j + i) % 9) } : {}) }); }));
+  ss.slice(0, 5).forEach((s, i) => (topicsFor[s.name] || []).slice(0, 7).forEach((n, j) => { const r_ = 'garagrg'[(j + i * 2) % 7]; put(`topic-demo${i}x${j}`, { k: 'topic', sub: s.id, name: n, rag: r_, n: j, ...(r_ === 'g' ? { got: add(t, -(j + i) % 9) } : {}) }); }));
   put('exam-demo1', { k: 'exam', sub: ss[1 % ss.length].id, title: 'Mock exam', date: add(t, 23) });
   const sc = STAGES[S().stage][2]; ss.slice(0, 3).forEach((s, i) => [70, 42, 12].forEach((ago, j) => put(`grade-demo${i}x${j}`, { k: 'grade', sub: s.id, title: 'Topic test', grade: sc[Math.min(sc.length - 1, sc.length - 4 + j + (i === 0 ? 1 : 0))], date: add(t, -ago) })));
   [['Amara', 640, 21, 11], ['Leo', 420, 6, 6], ['Sana', 515, 12, 8]].forEach(([name, mins, st, level], i) => put('friend-demo' + i, { k: 'friend', pid: 'demo' + i, name, mins, streak: st, level, date: t }));

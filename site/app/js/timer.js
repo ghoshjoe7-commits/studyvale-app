@@ -8,7 +8,7 @@ const timerSub = t => t.sub && Store.docs[t.sub] && !Store.docs[t.sub].gone ? t.
 
 function startTimer() {
   const t = T(), id = timerSub(t); if (!id) return go('subjects');
-  setT({ sub: id, live: true, run: Date.now(), first: t.first || Date.now() }); wakeSound(); Native.buzz('light'); shared();
+  setT({ sub: id, live: true, run: Date.now(), first: t.first || Date.now() }); wakeSound(); Native.buzz('light'); shared(); setTimeout(() => Lock.first(), 700);
 }
 function pauseTimer() { const t = T(); setT({ acc: t.acc + Date.now() - t.run, run: 0 }); Native.buzz('light'); shared(); }
 const shared = () => { if (S().social) setTimeout(() => Cloud.meet(), 300); if (T().room) Rooms.beat(); };   // tell friends you started or stopped
@@ -62,12 +62,19 @@ const Lock = {
     return [1, 2, 3].map(n => ({ e: n * 36e5, t: `${n} ${n === 1 ? 'hour' : 'hours'} of ${s.name}`, b: n === 1 ? 'Good going. A short break helps it stick.' : 'Still studying? Finish the stopwatch if not.' }));
   },
   state() {
-    const t = T(), a = prefs(); if (!t.live || !a.on || !a.lock) return null; const g = goalSecs(t) * 1000, brk = t.phase === 'break', make = (x, goal) => ({ id: t.first || t.run, title: x.phase === 'break' ? 'Break' : [sub(x.sub).name, x.topic].filter(Boolean).join(', '), run: x.run, acc: x.acc, goal, phase: x.phase, round: x.round, marks: this.marks(x, goal), pic: withWorlds() ? Worlds.src(worlds().active.id) : '' });
+    const t = T(), a = prefs(); if (!t.live || !a.lock) return null; const g = goalSecs(t) * 1000, brk = t.phase === 'break', make = (x, goal) => ({ id: t.first || t.run, title: x.phase === 'break' ? 'Break' : [sub(x.sub).name, x.topic].filter(Boolean).join(', '), run: x.run, acc: x.acc, goal, phase: x.phase, round: x.round, marks: a.on ? this.marks(x, goal) : [], big: a.big, accent: withWorlds() ? worlds().active.accent : '#FFB26B', pic: withWorlds() ? Worlds.src(worlds().active.id) : '' });
     const m = make(t, g); if (t.mode === 'pomodoro' && !brk) { const b = { ...t, phase: 'break', run: 0, acc: 0 }; m.then = make(b, goalSecs(b) * 1000); } return m;
   },
   send() { if (!this.on() || !booted) return; const s = this.state(), k = JSON.stringify(s); if (k === this.sent) return; this.sent = k; SVNative.timer.set(s).catch(() => { this.sent = ''; }); this.front(); },
-  // Only the timer page may show on top of a locked screen.
-  front() { if (!this.on()) return; const o = T().live && ui.route === 'focus' && prefs().lock; if (o !== this.over) { this.over = o; SVNative.timer.over(o); } },
+  // The lock screen has its own page now (LockActivity.java), so the app itself never shows on top of a locked phone.
+  front() { if (!this.on() || this.over === false) return; this.over = false; SVNative.timer.over(false); },
+  // What the phone allows: notify, face (over the lock screen), top (appear on top), bar (Android 16's live notifications, which Samsung puts in the Now Bar).
+  can: null, async check() { if (!this.on() || !SVNative.timer.allowed) return null; const c = await SVNative.timer.allowed().catch(() => null), k = JSON.stringify(c); if (k !== JSON.stringify(this.can)) { this.can = c; if (ui.route === 'alerts') render(); } return c; },
+  // The first timer someone starts: make sure the phone will show it once it is locked.
+  async first() {
+    if (!this.on() || S().lockAsked || !prefs().lock || !S().alerts || !T().live) return; setS({ lockAsked: 1 }); if (await SVNative.askPermission() === 'granted' && !prefs().on) setS({ alerts: { ...prefs(), on: true } }); const c = await this.check(); this.sent = ''; this.send();
+    if (c && (!c.notify || !c.face || !c.top)) lockSheet();
+  },
   apply(a) {
     if (!a) return; const t = T(); if (!t.live) return;
     if (a.phase !== t.phase && a.phase === 'break') { this.seen = Date.now(); tickTimer(); } const n = T(); if (!n.live || n.phase !== a.phase || (n.phase === 'focus' && n.first && a.id !== n.first) || a.at < (Store.docs.timer.u || 0) - 1500) return;
@@ -81,3 +88,10 @@ const Lock = {
     if (!l && ui.held && Store.docs[ui.held]) openDone(ui.held); if (!l) ui.held = ''; render();
   },
 };
+
+// The switches a phone may need before it will show the timer once locked. Only the missing ones are offered.
+const lockRows = () => { const c = Lock.can; if (!c) return ''; return [
+  !c.notify && ['notify', 'Allow notifications', 'Needed for the timer and its buttons'], c.notify && !c.face && ['face', 'Allow it over the lock screen', 'Lets the timer show when you wake your phone'],
+  c.face && !c.top && ['top', 'Put it on the lock screen', 'Turn on "Appear on top" for StudyVale. The timer is then there every time you wake your phone'], c.bar === 'off' && ['bar', 'Show it in the Now Bar too', 'Turn on live notifications for StudyVale, on Samsung and other phones with Android 16'],
+].filter(Boolean).map(([k, t, d]) => `<button type="button" class="item" data-a="allow:${k}"><span class="acc">${ic(k === 'notify' ? 'bell' : k === 'bar' ? 'timer' : 'lock')}</span><span class="gr"><b>${t}</b><p class="sm mut">${d}</p></span>${ic('right', 18)}</button>`).join(''); };
+function lockSheet() { openSheet('See your timer when your phone is locked', `<p>Your timer keeps going when you leave the app. Turn this on and it also shows on your lock screen, with buttons to pause, continue and close it.</p><div class="col t">${lockRows() || '<p class="row g8">' + ic('check', 18) + 'Everything is turned on.</p>'}</div>`, null, ''); }

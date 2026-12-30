@@ -1,11 +1,17 @@
 // Pop-up forms. openSheet draws one; its form is read when you press Save.
-let sheetSave = null, lastFocus = null;
+let sheetSave = null, lastFocus = null, sheetAt = 0;
 function openSheet(title, body, save, label = 'Save', extra = '') {
-  if (!document.getElementById('sheet')) lastFocus = document.activeElement; sheetSave = save;
+  if (!document.getElementById('sheet')) lastFocus = document.activeElement; sheetSave = save; sheetAt = performance.now();
   document.getElementById('sheets').innerHTML = `<div id="sheet" class="shade"><form class="sheet" role="dialog" aria-modal="true" aria-label="${h(title)}" tabindex="-1" data-f="sheet"><i class="grab" aria-hidden="true"></i><div class="row sb"><h1 style="font-size:calc(23px*var(--ds))">${h(title)}</h1><button type="button" class="ib" data-a="close" aria-label="Close">${ic('x')}</button></div>${body}<p class="err" id="err" role="alert"></p>${label ? `<button class="btn">${label}</button>` : ''}${extra}</form></div>`;
   document.body.style.overflow = 'hidden'; document.querySelector('.sheet').focus({ preventScroll: true }); Worlds.fill(document.getElementById('sheets'));
 }
-function closeSheet() { const s = document.getElementById('sheets'); if (!s.innerHTML) return; const g = document.getElementById('sheet'); s.innerHTML = ''; if (g && !calm()) { g.removeAttribute('id'); g.classList.add('out'); g.inert = true; document.body.append(g); setTimeout(() => g.remove(), 220); } sheetSave = null; document.body.style.overflow = ''; if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); }
+// Grows the open form out of whatever was tapped: [x, y, radius] on the screen, or the button itself.
+function popFrom(from) {
+  const s = document.querySelector('#sheet .sheet'); if (!s || !from || calm() || !s.animate) return; if (from.getBoundingClientRect) { const b = (from.querySelector('.pl') || from).getBoundingClientRect(); from = [b.left + b.width / 2, b.top + b.height / 2, b.width / 2]; }
+  s.style.animation = 'none'; const b = s.getBoundingClientRect(); s.style.transformOrigin = `${from[0] - b.left}px ${from[1] - b.top}px`; const z = Math.max(.12, Math.min(.5, from[2] * 2 / b.width));
+  s.animate([{ transform: `scale(${z})`, opacity: 0 }, { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring').trim() || 'cubic-bezier(.2,1.1,.3,1)' });
+}
+function closeSheet() { const s = document.getElementById('sheets'); if (!s.innerHTML) return; const g = document.getElementById('sheet'); s.innerHTML = ''; if (g && !calm()) { g.removeAttribute('id'); g.classList.add('out'); g.inert = true; document.body.append(g); setTimeout(() => g.remove(), 190); } sheetSave = null; Uni.out = ''; document.body.style.overflow = ''; if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); }
 let toastT; function toast(t, undo) { const el = document.getElementById('toast'); el.innerHTML = `<div><span></span>${undo ? '<button>Undo</button>' : ''}</div>`; el.querySelector('span').textContent = t; if (undo) el.querySelector('button').onclick = () => { undo(); el.innerHTML = ''; }; clearTimeout(toastT); toastT = setTimeout(() => el.innerHTML = '', undo ? 6500 : 3600); }
 
 const field = (l, x) => `<label class="f"><span>${l}</span>${x}</label>`;
@@ -103,11 +109,4 @@ function askFriend(code) { openSheet('Add a friend', field('Their code', `<input
 function openPal(id) {
   const f = Cloud.social && Cloud.social.friends.find(x => x.id === id); if (!f) return;
   openSheet(f.name, `<div class="tri"><div><span class="stat">${f.week === monday(today()) ? hm(f.mins) : '0m'}</span><span class="sm mut">this week</span></div><div><span class="stat">${+f.streak}</span><span class="sm mut">day streak</span></div><div><span class="stat">${+f.level}</span><span class="sm mut">level</span></div></div>` + group('Send a cheer', `<div class="row wrap g8">${CHEERS.map((c, i) => `<button type="button" class="pill f" data-a="sendcheer:${h(id)}:${i}">${c}</button>`).join('')}</div>`), null, '', `${ui.route === 'talk' ? '' : `<button type="button" class="btn s" data-a="talk:${h(id)}">${ic('chat', 18)}Message</button>`}<div class="set"><button type="button" data-a="report:${h(id)}"><span class="mut">${ic('flag', 18)}</span><b class="gr">Report</b></button><button type="button" data-a="block:${h(id)}"><span class="mut">${ic('lock', 18)}</span><b class="gr">Block</b></button><button type="button" data-a="unfriend:${h(id)}"><span class="mut">${ic('x', 18)}</span><b class="gr">Remove friend</b></button></div>`);
-}
-function emailSheet(existing) {
-  openSheet(existing ? 'Sign in' : 'Add your email', `<p class="mut">${existing ? 'We will email you a 6-digit code.' : 'We will email a 6-digit code to check it is yours. It is only used to sign in.'}</p>` + field('Email', `<input class="in" name="email" id="f-email" type="email" autocomplete="email" inputmode="email" maxlength="200">`), async d => {
-    const e = d.email.trim(); if (!/^\S+@\S+\.\S+$/.test(e)) return fail('Check the email address and try again.');
-    try { await Cloud.sendCode(e, existing); } catch (x) { return fail(authError(x)); }
-    openSheet('Check your email', `<p class="mut">Type the code we sent to ${h(e)}.</p>` + field('Code', `<input class="in big" name="code" id="f-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10">`), async c => { const k = c.code.replace(/\D/g, ''); if (k.length < 6) return fail('Type the whole code from the email.'); try { const r = await Cloud.checkCode(k); toast(r === 'linked' ? 'Email added' : 'Welcome back'); if (r !== 'linked') { ui.route = 'home'; render(); } } catch (x) { return fail(authError(x)); } }, 'Continue'); return false;
-  }, 'Send code');
 }

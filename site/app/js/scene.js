@@ -12,26 +12,39 @@ const Scene = {
     const box = document.getElementById('scene'); if (!box) { this.kind = ''; return; }
     if (!this.cv) { this.cv = document.createElement('canvas'); this.cv.setAttribute('aria-hidden', 'true'); this.g = this.cv.getContext('2d'); Uni.listen(this.cv); }
     if (this.cv.parentNode !== box) box.prepend(this.cv); const k = [box.dataset.kind, box.dataset.id || ''].join(); if (k !== this.kind) { this.kind = k; this.bits = []; this.ships = {}; if (box.dataset.kind === 'uni') Uni.reset(); this.fresh = 1; }
-    this.size(); if (this.fresh && this.w) { this.fresh = 0; this.draw(performance.now() / 1000, 0); } if (!this.on) { this.on = true; this.was = 0; this.seen = 0; this.last = NaN; this.touched = performance.now(); requestAnimationFrame(t => this.loop(t)); }
+    this.size(); if (this.fresh && this.w) { this.fresh = 0; this.draw(performance.now() / 1000, 0); } if (!this.on) { this.on = true; this.was = 0; this.gaps.length = 0; this.since = performance.now(); this.last = NaN; this.touched = performance.now(); requestAnimationFrame(t => this.loop(t)); }
   },
-  size() { const b = this.cv.parentNode; if (!b) return; const w = b.clientWidth, h_ = b.clientHeight, d = Math.min(this.step ? 1 : 1.75, devicePixelRatio || 1); if (w === this.w && h_ === this.h && d === this.d) return; this.w = w; this.h = h_; this.cv.width = w * d; this.cv.height = h_ * d; this.d = d; this.sky = null; },
-  // A phone that cannot keep up gets a smaller, slower picture, and in the end a still one. The timer always comes first.
-  step: 0, avg: 0, seen: 0, touched: 0,
+  size() { const b = this.cv.parentNode; if (!b) return; const w = b.clientWidth, h_ = b.clientHeight, d = Math.min((this.kind[0] === 'u' ? [2.4, 1.75, 1.25, 1] : [1.9, 1.4, 1, 1])[this.step], devicePixelRatio || 1); if (w === this.w && h_ === this.h && d === this.d) return; this.w = w; this.h = h_; this.cv.width = w * d; this.cv.height = h_ * d; this.d = d; this.sky = null; },
+  // Runs at the speed of the screen. Only a phone that stays slow for more than a second gets a lighter picture, and it goes back up when there is room again.
+  // One hiccup, such as a page opening, never counts: it looks at the middle value of a whole second or more.
+  step: 0, gaps: [], since: 0, ups: 0, calmFor: 0, touched: 0,
   pace(t) {
-    const gap = t - this.last; this.last = t; if (!(gap >= 0)) return; if (++this.seen < 4) return; if (gap > 1500 && this.away) { this.away = 0; return; }
-    this.avg = this.avg ? this.avg * .9 + Math.min(gap, 1000) * .1 : 16; if ((this.avg > 45 && this.seen > 16 || this.avg > 130) && this.step < 3) this.slow(this.avg > 130 ? 3 : this.step + 1);
+    const gap = t - this.last; this.last = t; if (!(gap > 0)) return; if (this.away || gap > 1500) { this.away = 0; this.gaps.length = 0; this.since = t; return; }
+    this.gaps.push(gap); if (t - this.since < 1300 || this.gaps.length < 5) return; const mid = this.gaps.sort((a, b) => a - b)[this.gaps.length >> 1]; this.gaps.length = 0; this.since = t;
+    if (mid > 150) this.slow(3); else if (mid > 36 && this.step < 3) this.slow(this.step + 1); else if (mid < 20 && this.step && ++this.calmFor > 2 && this.ups < 3) { this.ups++; this.slow(this.step - 1); } else if (mid >= 20) this.calmFor = 0;
   },
-  slow(n) { this.step = n; this.avg = 0; this.seen = 0; try { localStorage.svpace = n; } catch (e) {} },
-  gap(t) { if (Uni.ptr.size || Math.abs(Uni.spin) > .02) return this.step > 1 ? 90 : 30; if (calm()) return 700; if (this.step > 2) return this.kind[0] === 'f' && !T().room ? 4000 : 600; return Math.max([30, 48, 120][this.step], ui.locked ? 250 : t - this.touched > 45000 ? 62 : 0); },
+  slow(n) { this.step = n; this.calmFor = 0; try { localStorage.svpace = n > 2 ? 3 : 0; } catch (e) {} },
+  // Milliseconds between pictures. 0 means every time the screen refreshes.
+  gap(t) {
+    if (calm()) return 700; if (ui.locked) return 250; const k = this.kind[0], idle = t - this.touched; if (this.step > 2) return k === 'u' ? (Uni.moving() ? 60 : 400) : k === 'f' && !T().room ? 4000 : 600;
+    if (k === 'u') return Uni.moving() ? 0 : this.step ? 30 : idle > 30000 ? 30 : 0; return this.step ? 40 : idle > 20000 ? 30 : 14;
+  },
   loop(t) {
     if (!this.cv.isConnected || !document.getElementById('scene')) { this.on = false; return; }
-    if (document.hidden) { this.away = 1; this.last = NaN; } else { this.pace(t); if (t - this.was > this.gap(t)) { const dt = Math.min(.12, (t - (this.was || t)) / 1000); this.was = t; this.size(); this.draw(t / 1000, calm() ? 0 : dt); } }
+    if (document.hidden) { this.away = 1; this.last = NaN; } else { this.pace(t); if (t - this.was >= this.gap(t) - 2) { const dt = Math.min(.12, (t - (this.was || t)) / 1000); this.was = t; this.size(); this.draw(t / 1000, calm() ? 0 : dt); } }
     requestAnimationFrame(x => this.loop(x));
   },
   draw(t, dt) { const g = this.g; if (!this.w) return; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.globalAlpha = 1; const [k, id] = this.kind.split(','); k === 'uni' ? Uni.draw(g, this.w, this.h, t, dt, id) : this.focus(g, this.w, this.h, t, dt, k, id); },
   // stars never move, so they are drawn once
   stars(top, low, w, h_, seed = 5) { const c = document.createElement('canvas'); c.width = w * this.d; c.height = h_ * this.d; const g = c.getContext('2d'); g.scale(this.d, this.d); const f = g.createLinearGradient(0, 0, 0, h_); f.addColorStop(0, top); f.addColorStop(1, low); g.fillStyle = f; g.fillRect(0, 0, w, h_); const r = rnd(seed); g.fillStyle = '#fff'; for (let i = 0; i < w * h_ / 1700; i++) { g.globalAlpha = .12 + r() * .6; g.beginPath(); g.arc(r() * w, r() * h_, .4 + r() * r() * 1.3, 0, 7); g.fill(); } return c; },
-  glow(g, x, y, r, c, a) { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, c + a); f.addColorStop(1, c + '00'); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); },
+  // Glows and names are drawn once and reused, so each picture is only a handful of quick copies.
+  art: {}, sprite(k, z, f) { if (this.art[k]) return this.art[k]; const c = document.createElement('canvas'); c.width = c.height = z; f(c.getContext('2d'), z); return this.art[k] = c; },
+  glow(g, x, y, r, c, a) { g.drawImage(this.sprite(c + a, 160, (q, z) => { const f = q.createRadialGradient(z / 2, z / 2, 0, z / 2, z / 2, z / 2); f.addColorStop(0, c + a); f.addColorStop(1, c + '00'); q.fillStyle = f; q.fillRect(0, 0, z, z); }), x - r, y - r, r * 2, r * 2); },
+  words: {}, label(g, text, x, y, c) {
+    const d = Math.max(2, this.d), k = [text, c, d, document.documentElement.dataset.style].join('|'); let w = this.words[k];
+    if (!w) { if (Object.keys(this.words).length > 90) this.words = {}; const e = document.createElement('canvas'), q = e.getContext('2d'), f = '700 11px ' + getComputedStyle(document.body).fontFamily; q.font = f; const n = Math.ceil(q.measureText(text).width) + 14; e.width = n * d; e.height = 24 * d; q.scale(d, d); q.font = f; q.textAlign = 'center'; q.textBaseline = 'middle'; q.shadowColor = '#000'; q.shadowBlur = 5 * d; q.fillStyle = c; q.fillText(text, n / 2, 12); q.fillText(text, n / 2, 12); w = this.words[k] = { e, n }; if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { this.words = {}; }); }
+    g.drawImage(w.e, x - w.n / 2, y - 12, w.n, 24);
+  },
   shoot(g, w, h_, t, dt, every) {
     if (!this.shot && t > this.nextShot) { this.shot = { x: Math.random() * w * .7, y: Math.random() * h_ * .3, a: .5 + Math.random() * .3, l: 0 }; this.nextShot = t + every * (.6 + Math.random()); }
     const s = this.shot; if (!s) return; s.l += dt * 1.5; if (s.l > 1) { this.shot = null; return; } const d = s.l * 260, x = s.x + Math.cos(s.a) * d, y = s.y + Math.sin(s.a) * d, k = 70 * Math.sin(s.l * Math.PI), f = g.createLinearGradient(x, y, x - Math.cos(s.a) * k, y - Math.sin(s.a) * k); f.addColorStop(0, '#fff'); f.addColorStop(1, '#ffffff00'); g.strokeStyle = f; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x - Math.cos(s.a) * k, y - Math.sin(s.a) * k); g.stroke();
@@ -84,41 +97,68 @@ const Scene = {
 };
 
 // ---- the solar system: drag to turn and tilt, pinch or use the buttons to zoom, tap a planet ----
-try { Scene.step = Math.max(0, (+localStorage.svpace || 0) - 1); } catch (e) {}
+try { Scene.step = +localStorage.svpace > 2 ? 2 : 0; } catch (e) {}
 addEventListener('pointerdown', () => { Scene.touched = performance.now(); }, { passive: true, capture: true });
 
 const Uni = {
-  rot: 0, tilt: .55, zoom: 1, spin: 0, hits: [], ptr: new Map(), other: null,
-  reset() { this.rot = 0; this.tilt = .55; this.zoom = 1; this.spin = 0; },
-  // What to draw: your own universe, or a friend's.
+  rot: 0, tilt: .55, zoom: 1, to: 1, spin: 0, lean: 0, hits: [], ptr: new Map(), other: null, down: '', grow: {}, out: '', memo: null,
+  reset() { this.rot = 0; this.tilt = .55; this.zoom = this.to = 1; this.spin = this.lean = 0; this.out = ''; this.grow = {}; this.memo = null; this.enter = 0; },
+  moving() { return this.ptr.size || Math.abs(this.spin) > .01 || Math.abs(this.lean) > .01 || Math.abs(this.to - this.zoom) > .002 || this.enter < 1; },
+  // What to draw: your own universe, or a friend's. Worked out again twice a second at most.
   data(id) {
+    const now = performance.now(); if (this.memo && this.memo.id === id && now - this.memo.at < 500) return this.memo.d; const d = this.look(id); this.memo = { id, at: now, d }; return d;
+  },
+  look(id) {
     if (id) { const f = this.other && this.other.id === id && this.other.uni; if (!f) return null; const lv = Math.max(1, Math.min(12, +f.lv | 0)); return { open: PLANETS.slice(0, lv).map(p => ({ p, g: Math.max(0, Math.min(1, +(f.g || {})[p.id] || 0)), name: String((f.n || {})[p.id] || p.name).slice(0, 20) })), next: null, active: PL[f.a] && PL[f.a].n < lv ? f.a : 'terra', sky: SKY[f.sky] ? f.sky : 'deep', moons: +f.m | 0, sats: +f.t | 0, stars: +f.s | 0, ship: f.ship, trail: f.trail }; }
     const w = worlds(), c = collected(); return { open: w.open.map(p => ({ p, g: w.p(p.id), name: planetName(p) })), next: w.next, active: w.active.id, sky: mySky(), moons: c.moons, sats: c.sats, stars: c.stars, ship: myShip(), trail: myTrail() };
   },
+  // Momentum after a flick, a soft stop at the top and bottom of the tilt, and a zoom that eases to where it is going.
+  step(dt) {
+    if (!this.ptr.size) { this.rot += this.spin * dt; this.spin *= Math.exp(-2.1 * dt); if (Math.abs(this.spin) < .008) this.spin = 0; this.tilt += this.lean * dt; this.lean *= Math.exp(-5 * dt); if (Math.abs(this.lean) < .008) this.lean = 0; const edge = this.tilt < 0 ? 0 : this.tilt > 1 ? 1 : null; if (edge != null) { this.tilt += (edge - this.tilt) * (1 - Math.exp(-14 * dt)); this.lean *= Math.exp(-20 * dt); if (Math.abs(edge - this.tilt) < .002) this.tilt = edge; } }
+    this.zoom += (this.to - this.zoom) * (1 - Math.exp(-13 * dt)); this.enter = Math.min(1, (this.enter || 0) + dt / .7);
+    for (const h of this.hits) { const want = this.down === h.id ? 1 : 0, now = this.grow[h.id] || 0; this.grow[h.id] = now + (want - now) * (1 - Math.exp(-18 * dt)); }
+  },
   draw(g, w, h_, t, dt, id) {
-    const D = this.data(id); if (!D) { g.fillStyle = SKY.deep[0]; g.fillRect(0, 0, w, h_); return; } if (!Scene.sky || Scene.skyKey !== 'u' + D.sky) { Scene.skyKey = 'u' + D.sky; Scene.sky = Scene.stars(...SKY[D.sky], w, h_, 11); } g.globalAlpha = 1; g.drawImage(Scene.sky, 0, 0, w, h_);
-    if (!this.ptr.size) { this.rot += this.spin * dt; this.spin *= Math.pow(.12, dt); }
-    const n = D.open.length + (D.next ? 1 : 0), orbit = i => 58 + i * (30 - Math.min(12, n)), full = orbit(Math.max(2, n - 1)) + 38, k = Math.min(w, h_ * 1.15) / 2 / full * this.zoom, cx = w / 2, cy = h_ * .5, ry = .2 + this.tilt * .8; this.hits = []; if (D.stars) Scene.shoot(g, w, h_, t, dt, Math.max(2.500, 14 - D.stars * .5));
-    // sun
-    Scene.glow(g, cx, cy, 130 * k, '#FFB45C', '70'); Scene.glow(g, cx, cy, 46 * k, '#FFE9B8', 'ff'); const things = [{ z: 0, f: () => { const f = g.createRadialGradient(cx - 6 * k, cy - 6 * k, 1, cx, cy, 24 * k); f.addColorStop(0, '#FFFBEA'); f.addColorStop(.55, '#FFD271'); f.addColorStop(1, '#FF9A3D'); g.fillStyle = f; g.beginPath(); g.arc(cx, cy, 23 * k, 0, 7); g.fill(); } }];
-    for (let i = 0; i < Math.min(12, n + 2); i++) { g.globalAlpha = i < D.open.length ? .3 : .12; g.strokeStyle = '#C9BBFF'; g.lineWidth = 1; g.setLineDash(i < D.open.length ? [] : [3, 7]); g.beginPath(); g.ellipse(cx, cy, orbit(i) * k, orbit(i) * k * ry, 0, 0, 7); g.stroke(); } g.setLineDash([]); g.globalAlpha = 1;
-    const put = (i, o) => { const a = i * 2.35 + .9 + this.rot + t * .05 / (1 + i * .22), r = orbit(i) * k, z = Math.sin(a), x = cx + Math.cos(a) * r, y = cy + z * r * ry, s = (1 + .24 * z) * k, on_ = o.p.id === D.active, R = Math.max(12, (on_ ? 25 : 19) * s); this.hits.push({ id: o.p.id, x, y, r: Math.max(24, R * 1.3), z });
-      things.push({ z, f: () => {
-        if (!o.name) { Scene.planet(g, o.p.id, 1, x, y, R, false, 0, .8); g.fillStyle = '#E9E2FF'; g.font = '700 11px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.fillText(`${o.p.hours}h`, x, y + 4); return; }
-        if (on_) Scene.glow(g, x, y, R * 2.300, o.p.accent, '66'); const sat = f => { for (let j = 0; j < Math.min(6, D.moons); j++) { const q = t * (.5 + j * .06) + j * TAU / Math.min(6, D.moons), d = R * (1.7 + j % 3 * .28); if (Math.sin(q) > 0 !== f) continue; g.fillStyle = ['#E9E4FF', '#FFD9B0', '#BFE9FF'][j % 3]; g.beginPath(); g.arc(x + Math.cos(q) * d, y + Math.sin(q) * d * .4, Math.max(1.8, R * .12), 0, 7); g.fill(); } for (let j = 0; j < Math.min(5, D.sats); j++) { const q = -t * .7 + j * TAU / Math.min(5, D.sats), d = R * 2.35; if (Math.sin(q) > 0 !== f) continue; const u = Math.max(2, R * .11), sx = x + Math.cos(q) * d * .8, sy = y + Math.sin(q) * d * .75; g.fillStyle = '#7FD8FF'; g.fillRect(sx - u * 2.4, sy - u * .5, u * 1.6, u); g.fillRect(sx + u * .8, sy - u * .5, u * 1.6, u); g.fillStyle = '#fff'; g.fillRect(sx - u * .7, sy - u * .7, u * 1.4, u * 1.4); } }; if (on_) sat(false); Scene.planet(g, o.p.id, o.g, x, y, R, R > 60, 0); if (on_) sat(true);
-        if (this.zoom > .75 || on_) { g.font = '700 11px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.fillStyle = on_ ? '#fff' : '#CFC4EA'; g.shadowColor = '#000'; g.shadowBlur = 5; g.fillText(o.name, x, y + R * 1.55 + 9); g.shadowBlur = 0; }
-        if (on_) { const q = t * .8, d = R * 2, px = x + Math.cos(q) * d, py = y - R * .2 + Math.sin(q) * d * .5, z_ = Math.max(13, R * .72), pic = Scene.ship(SHIPS.some(s_ => s_[0] === D.ship) ? D.ship : 'scout', '#FFB26B'); if (pic.ok) { g.save(); g.translate(px, py); g.scale(Math.sin(q) > 0 ? -1 : 1, 1); g.drawImage(pic, -z_ / 2, -z_ / 2, z_, z_); g.restore(); } }
-      } }); };
-    D.open.forEach((o, i) => put(i, o)); if (D.next) put(D.open.length, { p: D.next }); for (const x of things.sort((a, b) => a.z - b.z)) x.f();
+    const D = this.data(id); if (!D) { g.fillStyle = SKY.deep[0]; g.fillRect(0, 0, w, h_); return; } if (!Scene.sky || Scene.skyKey !== 'u' + D.sky) { Scene.skyKey = 'u' + D.sky; Scene.sky = Scene.stars(...SKY[D.sky], w, h_, 11); } g.globalAlpha = 1; g.drawImage(Scene.sky, 0, 0, w, h_); this.step(dt);
+    const n = D.open.length + (D.next ? 1 : 0), orbit = i => 58 + i * (30 - Math.min(12, n)), full = orbit(Math.max(2, n - 1)) + 38, e = calm() ? 1 : 1 - Math.pow(1 - this.enter, 3), base = Math.min(w, h_ * 1.15) / 2 / full, k = base * this.zoom * (.72 + .28 * e), cx = w / 2, cy = h_ * .5, ry = .2 + this.tilt * .8, turn = this.rot - (1 - e) * 1.1; this.size = base * full; if (D.stars) Scene.shoot(g, w, h_, t, dt, Math.max(2.5, 14 - D.stars * .5));
+    Scene.glow(g, cx, cy, 130 * k, '#FFB45C', '70'); Scene.glow(g, cx, cy, 46 * k, '#FFE9B8', 'ff');
+    g.strokeStyle = '#C9BBFF'; g.lineWidth = 1; for (let i = 0; i < Math.min(12, n + 2); i++) { const own = i < D.open.length; g.globalAlpha = (own ? .3 : .12) * e; g.setLineDash(own ? [] : [3, 7]); g.beginPath(); g.ellipse(cx, cy, orbit(i) * k, orbit(i) * k * ry, 0, 0, 7); g.stroke(); } g.setLineDash([]); g.globalAlpha = 1;
+    const all = D.open.map((o, i) => ({ o, i })); if (D.next) all.push({ o: { p: D.next }, i: D.open.length });
+    for (const q of all) { const a = q.i * 2.35 + .9 + turn + t * .05 / (1 + q.i * .22), r = orbit(q.i) * k, z = Math.sin(a), on_ = q.o.p.id === D.active, s = (1 + .24 * z) * k; q.z = z; q.x = cx + Math.cos(a) * r; q.y = cy + z * r * ry; q.on = on_; q.R = Math.max(12, (on_ ? 25 : 19) * s) * (1 + .16 * (this.grow[q.o.p.id] || 0)); }
+    all.sort((a, b) => a.z - b.z); this.hits = all.map(q => ({ id: q.o.p.id, x: q.x, y: q.y, r: Math.max(26, q.R * 1.35), R: q.R, z: q.z })); let sun = false;
+    for (const q of all) { if (!sun && q.z >= 0) { this.sun(g, cx, cy, k); sun = true; } if (this.out !== q.o.p.id) this.body(g, q, D, t); } if (!sun) this.sun(g, cx, cy, k);
   },
+  sun(g, x, y, k) { const r = 24 * k; g.drawImage(Scene.sprite('sun', 200, (q, z) => { const f = q.createRadialGradient(z * .38, z * .38, 2, z / 2, z / 2, z / 2); f.addColorStop(0, '#FFFBEA'); f.addColorStop(.55, '#FFD271'); f.addColorStop(1, '#FF9A3D'); q.fillStyle = f; q.beginPath(); q.arc(z / 2, z / 2, z / 2 - 2, 0, 7); q.fill(); }), x - r, y - r, r * 2, r * 2); },
+  body(g, { o, x, y, R, on: on_, z }, D, t) {
+    if (!o.name) { Scene.planet(g, o.p.id, 1, x, y, R, false, 0, .8); Scene.label(g, `${o.p.hours}h`, x, y, '#E9E2FF'); return; }
+    if (on_) { Scene.glow(g, x, y, R * 2.3, o.p.accent, '66'); this.sats(g, x, y, R, D, t, false); }
+    if (z < 0) g.globalAlpha = 1 + z * .22; Scene.planet(g, o.p.id, o.g, x, y, R, R > 46, 0); g.globalAlpha = 1; if (on_) this.sats(g, x, y, R, D, t, true);
+    if (this.zoom > .75 || on_) Scene.label(g, o.name, x, y + R * 1.55 + 5, on_ ? '#fff' : '#CFC4EA');
+    if (on_) { const q = t * .8, d = R * 2, px = x + Math.cos(q) * d, py = y - R * .2 + Math.sin(q) * d * .5, z_ = Math.max(13, R * .72), pic = Scene.ship(SHIPS.some(s_ => s_[0] === D.ship) ? D.ship : 'scout', '#FFB26B'); if (pic.ok) { g.save(); g.translate(px, py); g.scale(Math.sin(q) > 0 ? -1 : 1, 1); g.drawImage(pic, -z_ / 2, -z_ / 2, z_, z_); g.restore(); } }
+  },
+  sats(g, x, y, R, D, t, f) {
+    for (let j = 0, m = Math.min(6, D.moons); j < m; j++) { const q = t * (.5 + j * .06) + j * TAU / m, d = R * (1.7 + j % 3 * .28); if (Math.sin(q) > 0 !== f) continue; g.fillStyle = ['#E9E4FF', '#FFD9B0', '#BFE9FF'][j % 3]; g.beginPath(); g.arc(x + Math.cos(q) * d, y + Math.sin(q) * d * .4, Math.max(1.8, R * .12), 0, 7); g.fill(); }
+    for (let j = 0, m = Math.min(5, D.sats); j < m; j++) { const q = -t * .7 + j * TAU / m, d = R * 2.35; if (Math.sin(q) > 0 !== f) continue; const u = Math.max(2, R * .11), sx = x + Math.cos(q) * d * .8, sy = y + Math.sin(q) * d * .75; g.fillStyle = '#7FD8FF'; g.fillRect(sx - u * 2.4, sy - u * .5, u * 1.6, u); g.fillRect(sx + u * .8, sy - u * .5, u * 1.6, u); g.fillStyle = '#fff'; g.fillRect(sx - u * .7, sy - u * .7, u * 1.4, u * 1.4); }
+  },
+  at(x, y) { return this.hits.filter(q => Math.hypot(q.x - x, q.y - y) < q.r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - (a.z > 0 ? 8 : 0) - Math.hypot(b.x - x, b.y - y) + (b.z > 0 ? 8 : 0))[0]; },
   listen(cv) {
-    const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }, uni = () => Scene.kind.startsWith('uni'); let moved = 0, gap = 0;
-    cv.addEventListener('pointerdown', e => { if (!uni()) return; cv.setPointerCapture(e.pointerId); this.ptr.set(e.pointerId, at(e)); moved = 0; this.spin = 0; if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()]; gap = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
-    cv.addEventListener('pointermove', e => { const o = this.ptr.get(e.pointerId); if (!o) return; const p = at(e), dx = p[0] - o[0], dy = p[1] - o[1]; this.ptr.set(e.pointerId, p); moved += Math.abs(dx) + Math.abs(dy); if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.zoomBy(d / gap); gap = d; } else { this.rot -= dx * .006; this.spin = -dx * .006 * 30; this.tilt = Math.max(0, Math.min(1, this.tilt + dy * .004)); } });
-    const end = e => { if (!this.ptr.delete(e.pointerId)) return; gap = 0; if (e.type === 'pointerup' && moved < 9 && !this.ptr.size) { const [x, y] = at(e), hit = this.hits.filter(q => Math.hypot(q.x - x, q.y - y) < q.r).sort((a, b) => b.z - a.z)[0]; if (hit) { Native.buzz('tick'); Scene.kind === 'uni,' ? planetSheet(hit.id) : friendPlanet(hit.id); } } };
-    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('wheel', e => { if (!uni()) return; e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.1 : .91); }, { passive: false });
+    const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }, uni = () => Scene.kind.startsWith('uni'); let moved = 0, gap = 0, trail = [], fingers = 0;
+    cv.addEventListener('pointerdown', e => { if (!uni()) return; try { cv.setPointerCapture(e.pointerId); } catch (x) {} const p = at(e); if (!this.ptr.size) { moved = 0; fingers = 0; } this.ptr.set(e.pointerId, p); fingers = Math.max(fingers, this.ptr.size); this.spin = this.lean = 0; trail = [[e.timeStamp, ...p]]; const hit = this.ptr.size === 1 && this.at(...p); this.down = hit ? hit.id : ''; if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()]; gap = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    cv.addEventListener('pointermove', e => {
+      const o = this.ptr.get(e.pointerId); if (!o) return; const p = at(e), dx = p[0] - o[0], dy = p[1] - o[1]; this.ptr.set(e.pointerId, p); moved += Math.hypot(dx, dy); if (moved > 12) this.down = '';
+      if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) { this.zoomBy(d / gap); this.zoom = this.to; } gap = d; return; }
+      if (moved < 5) return; trail.push([e.timeStamp, ...p]); while (trail.length > 2 && e.timeStamp - trail[0][0] > 90) trail.shift(); const far = this.tilt + dy * .0042; this.rot -= dx / Math.max(110, (this.size || 170) * Math.min(1.6, this.zoom) * .95); this.tilt = far < 0 || far > 1 ? this.tilt + dy * .0014 : far;
+    });
+    const end = e => {
+      if (!this.ptr.delete(e.pointerId)) return; gap = 0; this.down = ''; if (this.ptr.size) { trail = []; return; }
+      const a = trail[0], b = trail[trail.length - 1]; if (e.type === 'pointerup' && fingers === 1 && a && b && e.timeStamp - b[0] < 60 && b[0] - a[0] > 8) { const s = (b[0] - a[0]) / 1000; this.spin = Math.max(-9, Math.min(9, -(b[1] - a[1]) / s / Math.max(110, (this.size || 170) * .95))); this.lean = Math.max(-3, Math.min(3, (b[2] - a[2]) / s * .0042)); }
+    };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    // A tap is handled on click, the last thing the phone sends for a touch. Opening the card any earlier let that same touch close it again.
+    cv.addEventListener('click', e => { if (!uni() || moved > 12 || fingers > 1) return; const p = at(e), hit = this.at(...p); if (!hit) return; e.stopPropagation(); this.spin = this.lean = 0; Native.buzz('light'); const b = cv.getBoundingClientRect(); Scene.kind === 'uni,' ? planetSheet(hit.id, [b.left + hit.x, b.top + hit.y, hit.R]) : friendPlanet(hit.id, [b.left + hit.x, b.top + hit.y, hit.R]); });
+    cv.addEventListener('wheel', e => { if (!uni()) return; e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.1 : .91); }, { passive: false });
   },
-  zoomBy(f) { this.zoom = Math.max(.6, Math.min(4, this.zoom * f)); },
+  zoomBy(f) { this.to = Math.max(.6, Math.min(4, this.to * f)); },
 };
 
 // ---- a sound for each planet, made in code: soft noise, a held chord and the odd note ----

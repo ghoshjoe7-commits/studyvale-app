@@ -19,15 +19,15 @@ ${Cloud.on() && on('friends') ? `<h2>Friends' universes</h2>${so ? `${vis.length
 }
 const sceneName = () => { const v = S().scene || (S().style === 'orbit' ? 'auto' : 'classic'); return v === 'classic' ? `${STYLES[S().style][0]} artwork` : v === 'auto' || !PL[v] ? 'My active planet' : planetName(PL[v]); };
 
-function planetSheet(id) {
+function planetSheet(id, from) {
   const p = PL[id], w = worlds(), open = p.n < w.at, g = open ? w.p(id) : 1, s = stageOf(g), on_ = id === w.active.id;
   openSheet(open ? planetName(p) : p.name, `<div class="pshow" style="--top:${p.top};--low:${p.low};--k:${p.accent}">${planetPic(id, g, 0, { big: 1, label: p.name })}${open ? '' : `<span class="chip s">${ic('lock', 14)}Preview</span>`}</div>
 <p><b>${p.theme}.</b> ${open ? s > 4 ? 'This world is fully grown.' : `Stage ${s} of 5. ${hm(toStage(p))} of study until ${p.stages[s].toLowerCase()}.` : `Unlocks at ${p.hours} hours of study. You have ${NEED(p)} to go.`}</p>
 <div class="stages">${p.stages.map((n, i) => `<div class="${open && i < s ? 'on' : ''}">${planetPic(id, [0, .36, .62, .84, 1][i], 54)}<span class="xs">${n}</span></div>`).join('')}</div>
 ${open ? field('Planet name', text('name', planetName(p), p.name, 20)) : ''}`, open ? d => { const n = d.name.trim().slice(0, 20), m = { ...(S().names || {}) }; if (n && n !== p.name) m[id] = n; else delete m[id]; setS({ names: m }); if (S().visit) Cloud.meet(); } : null, open ? 'Save name' : '', open ? `${on_ ? `<p class="sm mut c">This is your active planet. Your study time grows it.</p>` : `<button type="button" class="btn alt s" data-a="activate:${id}">${ic('planet', 18)}Make this my active planet</button>`}` : '');
-  Worlds.fill();
+  Worlds.fill(); popFrom(from); if (Array.isArray(from)) Uni.out = id;
 }
-function friendPlanet(id) { const D = Uni.data(ui.vis), o = D && D.open.find(x => x.p.id === id); if (!o) return; openSheet(o.name, `<div class="pshow" style="--top:${o.p.top};--low:${o.p.low};--k:${o.p.accent}">${planetPic(id, o.g, 0, { big: 1, label: o.name })}</div><p class="mut">${o.p.theme}. ${o.g >= 1 ? 'Fully grown.' : `Stage ${stageOf(o.g)} of 5, ${o.p.stages[stageOf(o.g) - 1].toLowerCase()}.`}</p>`, null, ''); Worlds.fill(); }
+function friendPlanet(id, from) { const D = Uni.data(ui.vis), o = D && D.open.find(x => x.p.id === id); if (!o) return; openSheet(o.name, `<div class="pshow" style="--top:${o.p.top};--low:${o.p.low};--k:${o.p.accent}">${planetPic(id, o.g, 0, { big: 1, label: o.name })}</div><p class="mut">${o.p.theme}. ${o.g >= 1 ? 'Fully grown.' : `Stage ${stageOf(o.g)} of 5, ${o.p.stages[stageOf(o.g) - 1].toLowerCase()}.`}</p>`, null, ''); Worlds.fill(); popFrom(from); if (Array.isArray(from)) Uni.out = id; }
 function visitPage() {
   const o = Uni.other && Uni.other.id === ui.vis ? Uni.other : null, D = o && o.uni && Uni.data(ui.vis);
   return `<div class="screen narrow">${top_(o && o.name ? `${h(o.name)}'s universe` : 'Universe', '', 1)}${D ? `${uniBox('uni', h(ui.vis))}<div class="tri">${[['planet', D.open.length, 'planets', '--accent'], ['moon', D.moons, D.moons === 1 ? 'moon' : 'moons', '--s3'], ['shoot', D.stars, D.stars === 1 ? 'shooting star' : 'shooting stars', '--s5']].map(([i, n, t, k]) => `<div><span style="color:var(${k})">${ic(i, 18)}</span><span class="stat">${+n}</span><span class="sm mut">${t}</span></div>`).join('')}</div><button class="btn alt s" data-a="talk:${h(ui.vis)}">${ic('chat', 18)}Message ${h(o.name)}</button>` : `<div class="empty">${ic(o ? 'lock' : 'sync', 26)}<p>${o ? o.off ? 'No connection. Try again when you are online.' : 'They are not letting friends visit right now.' : 'Flying there'}</p></div>`}</div>`;
